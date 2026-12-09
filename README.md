@@ -30,3 +30,21 @@ df baseline MERGE_COMMIT main /trusted/design-policy.json candidate.json.sig
 ```
 
 The command checks that the integrated design matches the reviewed candidate, that the merge is in the target's first-parent history, and that the target still contains the approved design. Any change under `.design` requires reapproval for current export. For historical inspection, use the original merge commit as both the integration and target and supply the archived trust files. Pass an up-to-date target from your trusted source when you need a current result.
+
+## Query the design graph
+
+```sh
+df graph proposal decision-offline outgoing
+df graph proposal requirement-offline incoming 1
+```
+
+The first query follows the decision's references through proposals, reviews,
+requirements, and evidence. The second lists records that reference the
+requirement directly. Omit the depth to traverse all reachable records, or use
+zero to inspect only the starting record. The result includes the resolved
+commit, records, and directed edges. Edges currently carry the
+`references` type from the version 1 record format.
+
+The Go index is rebuilt in memory from the selected Git snapshot. Branch
+isolation and reproducible results come from resolving the revision before
+reading any records.

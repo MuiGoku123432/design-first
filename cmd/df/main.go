@@ -375,6 +375,8 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case (len(args) == 4 || len(args) == 5) && args[0] == "graph":
+		return runGraph(args[1:])
 	case len(args) == 2 && args[0] == "validate":
 		tree, err := resolve(args[1], "tree")
 		if err != nil {
@@ -401,7 +403,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig")
+		return nil, fmt.Errorf("usage: df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 

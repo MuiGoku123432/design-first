@@ -54,6 +54,27 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	copyRecords("evidence-fixture", "proposal-v2", "review-v2", "decision-offline")
 	mustRun("git", "add", ".design")
 	mustRun("git", "commit", "-m", "record revised proposal and second review")
+	if _, err := run([]string{"graph", "main", "decision-offline", "outgoing"}); err == nil {
+		t.Fatal("proposal branch's decision leaked into main")
+	}
+	graphBytes, err := run([]string{"graph", "proposal", "decision-offline", "outgoing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var graph graphResult
+	if err := decode(graphBytes, &graph); err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Nodes) != 7 || len(graph.Edges) != 11 {
+		t.Fatalf("unexpected graph size: %d nodes, %d edges", len(graph.Nodes), len(graph.Edges))
+	}
+	incoming, err := queryGraph("proposal", "requirement-offline", "incoming", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(incoming.Nodes) != 4 || len(incoming.Edges) != 3 {
+		t.Fatalf("expected only direct incoming references, got %+v", incoming)
+	}
 	key := filepath.Join(root, "key")
 	mustRun("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
 	pub, err := os.ReadFile(key + ".pub")
@@ -86,6 +107,10 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	clone := filepath.Join(root, "clone")
 	mustRun("git", "clone", "--no-local", "-b", "main", source, clone)
 	t.Chdir(clone)
+	clonedGraph, err := run([]string{"graph", "origin/proposal", "decision-offline", "outgoing"})
+	if err != nil || !bytes.Equal(graphBytes, clonedGraph) {
+		t.Fatalf("fresh clone graph differed: %v", err)
+	}
 	args[2] = "origin/proposal"
 	got, err := run(args)
 	if err != nil {
