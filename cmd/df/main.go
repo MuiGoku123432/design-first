@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -285,7 +286,11 @@ func review(baseRef, headRef, policyPath string) (manifest, policy, snapshot, er
 	if err != nil {
 		return approval, trust, records, err
 	}
-	trust.signers, err = os.ReadFile(trust.AllowedSigners)
+	signerPath := trust.AllowedSigners
+	if !filepath.IsAbs(signerPath) {
+		signerPath = filepath.Join(filepath.Dir(policyPath), signerPath)
+	}
+	trust.signers, err = os.ReadFile(signerPath)
 	if err != nil {
 		return approval, trust, records, err
 	}

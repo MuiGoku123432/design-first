@@ -84,7 +84,7 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	signers := filepath.Join(root, "signers")
 	write(signers, append([]byte("reviewer "), pub...))
 	policyPath := filepath.Join(root, "trust.json")
-	policyBytes, err := encode(policy{Project: "fixture", Package: "offline", Author: "author", Reviewer: "reviewer", AllowedSigners: signers})
+	policyBytes, err := encode(policy{Project: "fixture", Package: "offline", Author: "author", Reviewer: "reviewer", AllowedSigners: filepath.Base(signers)})
 	if err != nil {
 		t.Fatal(err)
 	}

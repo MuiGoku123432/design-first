@@ -18,7 +18,7 @@ ssh-keygen -Y sign -f /path/to/reviewer-key -n design-first-review-v1 candidate.
 df handoff main proposal /trusted/design-policy.json candidate.json.sig
 ```
 
-The policy is provisioned by the maintainer outside the candidate checkout. It sets `project`, `package`, `author`, `reviewer`, and `allowed_signers`. The last field is an absolute path to the OpenSSH allowed-signers file. The reviewer compares the candidate and its manifest before signing. Keep the private key outside the agent workspace. Preserve the manifest, signature, reviewed refs, and trusted policy for historical verification. Verification recomputes the manifest, so changes to the target base, governed files or trust settings require a new signature.
+The policy is provisioned by the maintainer outside the candidate checkout. It sets `project`, `package`, `author`, `reviewer`, and `allowed_signers`. The last field names the OpenSSH allowed-signers file. Relative paths resolve from the directory containing the policy, so reviewers and CI can use the same policy bytes in different checkouts. Absolute paths are also supported. The reviewer compares the candidate and its manifest before signing. Keep the private key outside the agent workspace. Preserve the manifest, signature, reviewed refs, and trusted policy for historical verification. Verification recomputes the manifest, so changes to the target base, governed files or trust settings require a new signature.
 
 `handoff` checks a candidate against the target you supply and exports its records to standard output. It does not publish refs or grant execution permission. Protected integration and authoritative target freshness require deployment separately.
 
