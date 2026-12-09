@@ -1,0 +1,13 @@
+{
+  "revision": "HEAD",
+  "root": "decision-provision",
+  "criteria": "Assess the offline-build claim against both cited passages. Identify the provisioning condition and report insufficient evidence if the passages leave it unresolved.",
+  "reviewers": [
+    "builder",
+    "maintainer"
+  ],
+  "depth": 2,
+  "max_bytes": 16384,
+  "max_sources": 3,
+  "minutes": 15
+}

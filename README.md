@@ -131,13 +131,27 @@ For a review session where the host should deny a particular tool, add a `PreToo
   {
     "matcher": "^Bash$",
     "hooks": [
-      {"type": "command", "command": "/opt/design-first/bin/df hook review-only"}
+      {"type": "command", "command": "/opt/design-first/bin/df hook review-only", "onFailure": "block"}
     ]
   }
 ]
 ```
 
 The denial applies only when the host invokes that matcher. File edits, other tool names, and existing shell sessions have their own host controls. Design approvals still use the signed CLI checks. Host configuration, event coverage, and command-hook failure behavior are documented in the [Codex hook reference](https://learn.chatgpt.com/docs/hooks) and the [Claude Code hook reference](https://code.claude.com/docs/en/hooks).
+
+For hosts that emit `PreCompact`, add the entry below to the same `hooks` object. It records the current checkpoint and Git revisions for this session. The next `SessionStart` with the same session ID reports the saved checkpoint. Panel submissions are already durable when accepted.
+
+```json
+"PreCompact": [
+  {"hooks": [{"type": "command", "command": "/opt/design-first/bin/df hook pre-compact offline"}]}
+]
+```
+
+To preserve draft findings, append an absolute path to the `pre-compact` command in trusted settings. Stage a JSON object there with `session_id`, `revision` (the full checkout commit), and `findings` (an array of record IDs and text in the same format as panel submissions). Compaction checks the session, revision, and record IDs before saving the draft. An absent file means there is no staged draft. To retrieve the last saved draft, pass the same session’s `SessionStart` event to `df hook recover offline` on the proposal branch. Session startup injects only checkpoint metadata.
+
+To record tool results, configure a `PostToolUse` command hook invoking `/opt/design-first/bin/df hook tool-result offline`. Claude Code can also send `PostToolUseFailure` to that command. It records the event name, tool and call IDs, checkpoint, commit, and SHA-256 of the reported result in the local workflow database. It discards the tool arguments and result text. The 64 KiB hook-input limit applies to the whole event. These receipts describe events delivered by the host and do not establish that every tool was observed.
+
+Run `df doctor` to see the installed host versions and available fallback. Check your tool matchers against the names your host emits. [Isolated host check results](docs/host-conformance.md)
 
 ## Give independent reviewers the same context
 
@@ -146,6 +160,49 @@ df context proposal decision-offline 2 16384 > review-packet.json
 ```
 
 This collects the decision and records reachable through two outgoing reference hops. The packet includes the resolved commit, directed edges, and a Git source locator for each record. Reviewers can inspect a cited file using `git show COMMIT:PATH` and open linked Markdown bodies at that same commit. Pass the packet as design material to each reviewer. If the complete packet exceeds 16,384 bytes, the command exits with the required size and writes no packet to standard output.
+
+### Run a review panel
+
+Copy the research example’s `.design` directory and `panel-plan.json` into a temporary Git repository. Commit the records, then start a panel and hand the two packets to reviewers in separate sessions.
+
+```sh
+df panel start provisioning-1 < panel-plan.json > receipt.json
+df panel packet provisioning-1 builder > builder.json
+df panel packet provisioning-1 maintainer > maintainer.json
+```
+
+Both reviewers get identical bytes, including any linked Markdown bodies for records in the packet, pinned to the commit printed in the receipt. Each returns a JSON result with that receipt’s `brief_sha256`, an outcome of `accept`, `request_changes`, or `insufficient_evidence`, and one or more findings. Each finding names a record in the packet. For example, a maintainer could submit the following after replacing the digest placeholder.
+
+```json
+{
+  "brief_sha256": "<digest from receipt.json>",
+  "outcome": "request_changes",
+  "findings": [{"record": "claim-offline", "text": "State which dependencies must already be provisioned."}]
+}
+```
+
+```sh
+df panel submit provisioning-1 maintainer < maintainer-result.json
+df panel submit provisioning-1 builder < builder-result.json
+df panel report provisioning-1
+```
+
+The report lists pending reviewers and reveals findings once all reviewers submit or the deadline passes. An expired report preserves partial findings and names the missing reviewers. Rerunning a matching start or submission returns its receipt. To review a changed revision, start a new panel. Reviewer names assign work within a trusted local clone. Human approval still requires the signed manifest.
+
+For an automated reviewer, use `df panel run provisioning-1 builder /absolute/path/to/trusted-adapter` in place of its manual submission. The executable receives the packet on stdin, writes one result to stdout, and gets `DF_BRIEF_SHA256`, `DF_REVIEWER`, and `PATH` in a temporary working directory. The panel reserves one automatic attempt per reviewer and limits elapsed time and result bytes. On Unix, deadline and output cancellation target the adapter’s process group. On other platforms the direct process receives cancellation. Use a foreground adapter and keep its children in that group. The report lists automatic attempts as `reserved`, `failed`, or `submitted`. A reservation left after a crash identifies work whose outcome is unknown. After an adapter failure, a reviewer can still submit manually before the deadline. The process runs with your OS permissions. Give hosted adapters their own sandbox and provider spending limit before authorizing paid work.
+
+### Choose a research stopping rule
+
+Put the research question, required evidence, and stopping rule in `criteria`. The CLI enforces the plan’s reviewer count, time, packet size, result size, and number of source records in the packet. Reviewers judge evidence quality. These starting profiles apply to one decision.
+
+| Profile | Evidence required before recommending acceptance | Example panel limits |
+| --- | --- | --- |
+| Light | Cite a primary passage for the central claim. Record any known exception or missing evidence. | 2 reviewers, 3 sources, 15 minutes |
+| Standard | Corroborate the central claim with an independent source or measurement. Seek a counterexample and record what was checked. | 2 reviewers, 8 sources, 45 minutes |
+| Deep | Identify supporting and conflicting passages for each consequential claim. Record an independent check and explain unresolved contradictions. | 3 reviewers, 16 sources, 120 minutes |
+| Frontier | Compare competing explanations and their evidence. Trace unresolved subsystem questions and record which independent experiment or literature search could distinguish the alternatives. | 4 reviewers, 24 sources, 240 minutes |
+
+Stop when the criteria are met, further searching yields no new evidence, or the authorized budget is reached. Submit `insufficient_evidence` with the affected record and gap when the available evidence falls short. Source budgets count distinct records in the issued packet. They do not count external requests by a reviewer.
 
 ## Record research evidence
 
