@@ -31,6 +31,7 @@ type record struct {
 type snapshot struct {
 	digest  string
 	records []record
+	paths   map[string]string
 }
 
 type manifest struct {
@@ -129,11 +130,11 @@ func decode(data []byte, dst any) error {
 }
 
 func readSnapshot(tree string) (snapshot, error) {
-	entries, err := git("ls-tree", "-r", "-z", tree, "--", ".design")
+	entries, err := git("ls-tree", "--full-tree", "-r", "-z", tree, "--", ".design")
 	if err != nil {
 		return snapshot{}, err
 	}
-	var result snapshot
+	result := snapshot{paths: make(map[string]string)}
 	files := map[string]bool{}
 	ids := map[string]record{}
 	hash := sha256.New()
@@ -165,6 +166,7 @@ func readSnapshot(tree string) (snapshot, error) {
 			if _, found := ids[item.ID]; found {
 				return result, fmt.Errorf("duplicate ID %s", item.ID)
 			}
+			result.paths[item.ID] = name
 			ids[item.ID] = item
 			result.records = append(result.records, item)
 		default:
@@ -417,6 +419,10 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case len(args) == 5 && args[0] == "context":
+		return reviewContext(args[1:])
+	case len(args) > 0 && args[0] == "hook":
+		return hostHook(args[1:], os.Stdin)
 	case len(args) > 0 && args[0] == "workflow":
 		return workflow(args[1:])
 	case (len(args) == 4 || len(args) == 5) && args[0] == "graph":
@@ -449,7 +455,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 

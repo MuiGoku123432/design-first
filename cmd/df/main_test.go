@@ -61,6 +61,18 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	packetArgs := []string{"context", "proposal", "decision-offline", "2", "16384"}
+	packet, err := run(packetArgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposalSHA, err := resolve("proposal", "commit")
+	if err != nil || !bytes.Contains(packet, []byte(proposalSHA+":.design/decision-offline.json")) {
+		t.Fatalf("missing pinned source: %v", err)
+	}
+	if partial, err := run([]string{"context", "proposal", "decision-offline", "2", "32"}); err == nil || len(partial) != 0 {
+		t.Fatal("over-budget context returned a partial packet")
+	}
 	var graph graphResult
 	if err := decode(graphBytes, &graph); err != nil {
 		t.Fatal(err)
@@ -109,6 +121,11 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	clone := filepath.Join(root, "clone")
 	mustRun("git", "clone", "--no-local", "-b", "main", source, clone)
 	t.Chdir(clone)
+	packetArgs[1] = "origin/proposal"
+	clonePacket, err := run(packetArgs)
+	if err != nil || !bytes.Equal(packet, clonePacket) {
+		t.Fatalf("fresh clone context differed: %v", err)
+	}
 	clonedGraph, err := run([]string{"graph", "origin/proposal", "decision-offline", "outgoing"})
 	if err != nil || !bytes.Equal(graphBytes, clonedGraph) {
 		t.Fatalf("fresh clone graph differed: %v", err)

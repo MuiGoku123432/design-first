@@ -21,17 +21,20 @@ type graphResult struct {
 }
 
 func queryGraph(ref, root, direction string, limit int) (graphResult, error) {
-	result := graphResult{Root: root, Edges: []graphEdge{}}
 	revision, err := resolve(ref, "commit")
 	if err != nil {
-		return result, err
+		return graphResult{}, err
 	}
-	result.Revision = revision
 	snapshot, err := readSnapshot(revision)
 	if err != nil {
-		return result, err
+		return graphResult{}, err
 	}
 
+	return walkGraph(snapshot, revision, root, direction, limit)
+}
+
+func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (graphResult, error) {
+	result := graphResult{Root: root, Revision: revision, Edges: []graphEdge{}}
 	nodes := make(map[string]record, len(snapshot.records))
 	adjacent := make(map[string][]graphEdge, len(snapshot.records))
 	for _, node := range snapshot.records {
@@ -107,4 +110,46 @@ func runGraph(args []string) ([]byte, error) {
 		return nil, err
 	}
 	return encode(result)
+}
+
+// reviewContext emits one self-contained index of the selected records. Body
+// references remain exact Git locators so large Markdown files can be opened
+// independently without consuming the packet budget.
+func reviewContext(args []string) ([]byte, error) {
+	depth, err := strconv.Atoi(args[2])
+	if err != nil || depth < 0 {
+		return nil, fmt.Errorf("context depth must be a nonnegative integer")
+	}
+	budget, err := strconv.Atoi(args[3])
+	if err != nil || budget <= 0 {
+		return nil, fmt.Errorf("context byte budget must be positive")
+	}
+	revision, err := resolve(args[0], "commit")
+	if err != nil {
+		return nil, err
+	}
+	snap, err := readSnapshot(revision)
+	if err != nil {
+		return nil, err
+	}
+	graph, err := walkGraph(snap, revision, args[1], "outgoing", depth)
+	if err != nil {
+		return nil, err
+	}
+	sources := make(map[string]string, len(graph.Nodes))
+	for _, node := range graph.Nodes {
+		sources[node.ID] = revision + ":" + snap.paths[node.ID]
+	}
+	packet, err := encode(struct {
+		graphResult
+		Depth   int               `json:"depth"`
+		Sources map[string]string `json:"sources"`
+	}{graph, depth, sources})
+	if err != nil {
+		return nil, err
+	}
+	if len(packet) > budget {
+		return nil, fmt.Errorf("context needs %d bytes at depth %d (budget %d); reduce depth or increase the budget", len(packet), depth, budget)
+	}
+	return packet, nil
 }

@@ -1,6 +1,6 @@
 # Design First
 
-Design First is a Git-backed design review CLI with local workflow checkpoints. Build with Go 1.26 and use Git 2.38 or later and OpenSSH with SSH signature support. The build uses a pinned pure-Go SQLite driver. Run `go mod download` before taking the build offline. Host hooks are planned for Stage 3.
+Design First is a Git-backed design review CLI with local workflow checkpoints. Build with Go 1.26 and use Git 2.38 or later and OpenSSH with SSH signature support. The build uses a pinned pure-Go SQLite driver. Run `go mod download` before taking the build offline. Codex and Claude Code session hooks are available below.
 
 ```sh
 go build -o /tmp/df ./cmd/df
@@ -99,3 +99,46 @@ jobs:
 ```
 
 After exercising the job with a signed PR and a deliberately stale approval, require its check for up-to-date merges. The local workflow database and the reviewer's private key stay on their respective machines.
+
+## Connect a coding agent to a review
+
+Start a local work package first. In a trusted project's `.codex/hooks.json` (Codex) or `.claude/settings.json` (Claude Code), merge the following entry into the existing hook configuration. Replace the executable path with your installed binary and `offline` with the work package ID. The example assumes a shell-safe, fixed package argument.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {"type": "command", "command": "/opt/design-first/bin/df hook session-start offline"}
+        ]
+      }
+    ]
+  }
+}
+```
+
+Starting a session on the proposal branch loads its checkpoint number, state, and pinned Git revisions. The hook reports when the checkout or target has moved. It also recognizes a local branch tracking the proposal's remote branch. An unrelated checkout or missing work package produces empty output. The hook reads local checkpoint metadata and leaves review history untouched.
+
+For a review session where the host should deny a particular tool, add a `PreToolUse` entry alongside `SessionStart`. This example denies calls that the host reports as `Bash`:
+
+```json
+"PreToolUse": [
+  {
+    "matcher": "^Bash$",
+    "hooks": [
+      {"type": "command", "command": "/opt/design-first/bin/df hook review-only"}
+    ]
+  }
+]
+```
+
+The denial applies only when the host invokes that matcher. File edits, other tool names, and existing shell sessions have their own host controls. Design approvals still use the signed CLI checks. Host configuration, event coverage, and command-hook failure behavior are documented in the [Codex hook reference](https://learn.chatgpt.com/docs/hooks) and the [Claude Code hook reference](https://code.claude.com/docs/en/hooks).
+
+## Give independent reviewers the same context
+
+```sh
+df context proposal decision-offline 2 16384 > review-packet.json
+```
+
+This collects the decision and records reachable through two outgoing reference hops. The packet includes the resolved commit, directed edges, and a Git source locator for each record. Reviewers can inspect a cited file using `git show COMMIT:PATH` and open linked Markdown bodies at that same commit. Pass the packet as design material to each reviewer. If the complete packet exceeds 16,384 bytes, the command exits with the required size and writes no packet to standard output.

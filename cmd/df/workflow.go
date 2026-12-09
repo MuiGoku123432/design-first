@@ -28,31 +28,39 @@ type checkpoint struct {
 	Candidate *manifest `json:"candidate,omitempty"`
 }
 
-func openWorkflow() (*sql.DB, error) {
-	common, err := git("rev-parse", "--path-format=absolute", "--git-common-dir")
+func workflowLocation(cwd string) (url.URL, error) {
+	common, err := git("-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return nil, err
+		return url.URL{}, err
 	}
 	root := os.Getenv("XDG_STATE_HOME")
 	if root == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, err
+			return url.URL{}, err
 		}
 		root = filepath.Join(home, ".local", "state")
 	}
 	if !filepath.IsAbs(root) {
-		return nil, fmt.Errorf("workflow state directory must be absolute")
+		return url.URL{}, fmt.Errorf("workflow state directory must be absolute")
 	}
 	repo := sha256.Sum256([]byte(strings.TrimSpace(string(common))))
 	dir := filepath.Join(root, "design-first", fmt.Sprintf("%x", repo))
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
-	}
 	location := url.URL{Scheme: "file", Path: filepath.Join(dir, "workflow.db")}
 	query := location.Query()
 	query.Set("_pragma", "busy_timeout(5000)")
 	location.RawQuery = query.Encode()
+	return location, nil
+}
+
+func openWorkflow() (*sql.DB, error) {
+	location, err := workflowLocation(".")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(location.Path), 0700); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", location.String())
 	if err != nil {
 		return nil, err
