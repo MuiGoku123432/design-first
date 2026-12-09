@@ -1,16 +1,20 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+
+	"gonum.org/v1/gonum/graph/multi"
 )
 
 type graphEdge struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	Type string `json:"type"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Type    string `json:"type"`
+	Locator string `json:"locator,omitempty"`
 }
 
 type graphResult struct {
@@ -35,17 +39,31 @@ func queryGraph(ref, root, direction string, limit int) (graphResult, error) {
 
 func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (graphResult, error) {
 	result := graphResult{Root: root, Revision: revision, Edges: []graphEdge{}}
-	nodes := make(map[string]record, len(snapshot.records))
-	adjacent := make(map[string][]graphEdge, len(snapshot.records))
-	for _, node := range snapshot.records {
-		nodes[node.ID] = node
-		for _, ref := range node.Refs {
-			edge := graphEdge{From: node.ID, To: ref, Type: "references"}
-			index := edge.From
-			if direction == "incoming" {
-				index = edge.To
+	topology := multi.NewDirectedGraph()
+	nodes := make(map[string]multi.Node, len(snapshot.records))
+	for index, r := range snapshot.records {
+		node := multi.Node(index)
+		topology.AddNode(node)
+		nodes[r.ID] = node
+	}
+	var edges []graphEdge
+	seen := make(map[graphEdge]bool)
+	add := func(edge graphEdge) {
+		if seen[edge] {
+			return
+		}
+		seen[edge] = true
+		topology.SetLine(multi.Line{F: nodes[edge.From], T: nodes[edge.To], UID: int64(len(edges))})
+		edges = append(edges, edge)
+	}
+	for _, r := range snapshot.records {
+		for _, ref := range r.Refs {
+			add(graphEdge{From: r.ID, To: ref, Type: "references"})
+		}
+		if r.Claim != nil {
+			for _, c := range r.Claim.Citations {
+				add(graphEdge{From: r.ID, To: c.Source, Type: c.Relation, Locator: c.Locator})
 			}
-			adjacent[index] = append(adjacent[index], edge)
 		}
 	}
 	if _, found := nodes[root]; !found {
@@ -53,26 +71,32 @@ func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (
 	}
 
 	type step struct {
-		id    string
+		id    int64
 		depth int
 	}
-	queue := []step{{id: root}}
-	visited := map[string]bool{root: true}
-	seenEdges := map[graphEdge]bool{}
+	start := nodes[root].ID()
+	queue := []step{{id: start}}
+	visited := map[int64]bool{start: true}
+	neighbors := topology.From
+	if direction == "incoming" {
+		neighbors = topology.To
+	}
 	for i := 0; i < len(queue); i++ {
 		current := queue[i]
-		result.Nodes = append(result.Nodes, nodes[current.id])
+		result.Nodes = append(result.Nodes, snapshot.records[current.id])
 		if limit >= 0 && current.depth >= limit {
 			continue
 		}
-		for _, edge := range adjacent[current.id] {
-			if !seenEdges[edge] {
-				result.Edges = append(result.Edges, edge)
-				seenEdges[edge] = true
-			}
-			next := edge.To
+		nextNodes := neighbors(current.id)
+		for nextNodes.Next() {
+			next := nextNodes.Node().ID()
+			from, to := current.id, next
 			if direction == "incoming" {
-				next = edge.From
+				from, to = next, current.id
+			}
+			lines := topology.Lines(from, to)
+			for lines.Next() {
+				result.Edges = append(result.Edges, edges[lines.Line().ID()])
 			}
 			if !visited[next] {
 				visited[next] = true
@@ -84,10 +108,7 @@ func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (
 		return strings.Compare(a.ID, b.ID)
 	})
 	slices.SortFunc(result.Edges, func(a, b graphEdge) int {
-		if order := strings.Compare(a.From, b.From); order != 0 {
-			return order
-		}
-		return strings.Compare(a.To, b.To)
+		return cmp.Or(strings.Compare(a.From, b.From), strings.Compare(a.To, b.To), strings.Compare(a.Type, b.Type), strings.Compare(a.Locator, b.Locator))
 	})
 	return result, nil
 }

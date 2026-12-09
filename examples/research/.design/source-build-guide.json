@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "id": "source-build-guide",
+  "kind": "source",
+  "text": "Design First build and verification instructions",
+  "source": {
+    "identifier": "https://github.com/MuiGoku123432/design-first/blob/0782713ab780c3da69b41ad397cd5fa19e4daa1a/README.md",
+    "retrieved": "2026-12-09"
+  }
+}

@@ -42,10 +42,10 @@ The first query follows the decision's references through proposals, reviews,
 requirements, and evidence. The second lists records that reference the
 requirement directly. Omit the depth to traverse all reachable records, or use
 zero to inspect only the starting record. The result includes the resolved
-commit, records, and directed edges. Edges currently carry the
-`references` type from the version 1 record format.
+commit, records, and directed edges. Version 1 records produce `references` edges. Research citations add
+`supported_by` and `challenged_by` edges with passage locators.
 
-The Go index is rebuilt in memory from the selected Git snapshot. Branch
+The Gonum directed multigraph is rebuilt in memory from the selected Git snapshot. Branch
 isolation and reproducible results come from resolving the revision before
 reading any records.
 
@@ -142,3 +142,15 @@ df context proposal decision-offline 2 16384 > review-packet.json
 ```
 
 This collects the decision and records reachable through two outgoing reference hops. The packet includes the resolved commit, directed edges, and a Git source locator for each record. Reviewers can inspect a cited file using `git show COMMIT:PATH` and open linked Markdown bodies at that same commit. Pass the packet as design material to each reviewer. If the complete packet exceeds 16,384 bytes, the command exits with the required size and writes no packet to standard output.
+
+## Record research evidence
+
+Copy `examples/research/.design` into a sample repository and commit it. The example links a decision to a claim and cites two passages in the same document, one supporting the claim and one qualifying it.
+
+```sh
+df validate HEAD
+df graph HEAD source-build-guide incoming 1
+df context HEAD decision-provision 2 16384
+```
+
+Use version 2 for `source` and `claim` records. A source records a stable identifier and retrieval date. A claim records its basis (`reported`, `measured`, `inferred`, or `speculative`), a rationale, and citations with source IDs and exact passage locators. Document missing evidence in `gap`. Each claim must include a citation or an explicit gap. Reviewers assess the source text and the strength of the claim. The validator checks that citations resolve within the selected Git revision and that each declares its relationship and locator. Existing version 1 records can link to claims or sources through `refs`.

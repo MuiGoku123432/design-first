@@ -18,14 +18,16 @@ import (
 const namespace = "design-first-review-v1"
 
 type record struct {
-	Version  int      `json:"version"`
-	ID       string   `json:"id"`
-	Kind     string   `json:"kind"`
-	Text     string   `json:"text"`
-	Refs     []string `json:"refs,omitempty"`
-	Body     string   `json:"body,omitempty"`
-	Provides string   `json:"provides,omitempty"`
-	Requires string   `json:"requires,omitempty"`
+	Version  int             `json:"version"`
+	ID       string          `json:"id"`
+	Kind     string          `json:"kind"`
+	Text     string          `json:"text"`
+	Refs     []string        `json:"refs,omitempty"`
+	Body     string          `json:"body,omitempty"`
+	Provides string          `json:"provides,omitempty"`
+	Requires string          `json:"requires,omitempty"`
+	Source   *researchSource `json:"source,omitempty"`
+	Claim    *researchClaim  `json:"claim,omitempty"`
 }
 
 type snapshot struct {
@@ -181,6 +183,9 @@ func readSnapshot(tree string) (snapshot, error) {
 		if item.Body != "" && (!files[item.Body] || path.Ext(item.Body) != ".md") {
 			return result, fmt.Errorf("%s: missing Markdown body", item.ID)
 		}
+		if err := validateCitations(item, ids); err != nil {
+			return result, err
+		}
 		compatible := item.Requires == ""
 		for _, ref := range item.Refs {
 			target, found := ids[ref]
@@ -203,8 +208,14 @@ func readSnapshot(tree string) (snapshot, error) {
 }
 
 func validateRecord(name string, item record) error {
-	if item.Version != 1 || item.Kind == "" || !strings.HasPrefix(item.ID, item.Kind+"-") || item.ID == item.Kind+"-" || strings.TrimSpace(item.Text) == "" {
+	if item.Kind == "" || !strings.HasPrefix(item.ID, item.Kind+"-") || item.ID == item.Kind+"-" || strings.TrimSpace(item.Text) == "" {
 		return fmt.Errorf("%s: invalid record header", name)
+	}
+	if item.Version == 2 {
+		return validateResearch(name, item)
+	}
+	if item.Version != 1 || item.Source != nil || item.Claim != nil {
+		return fmt.Errorf("%s: unsupported record version or research fields", name)
 	}
 	switch item.Kind {
 	case "requirement", "evidence", "proposal", "review", "decision", "interface":

@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "id": "claim-offline",
+  "kind": "claim",
+  "text": "A new engineer can build and use the CLI offline.",
+  "claim": {
+    "basis": "inferred",
+    "rationale": "The review procedure uses local tools and Git objects. The build instructions qualify this claim by requiring dependencies to be provisioned first.",
+    "citations": [
+      {
+        "source": "source-build-guide",
+        "relation": "supported_by",
+        "locator": "Design First, local review and handoff command example"
+      },
+      {
+        "source": "source-build-guide",
+        "relation": "challenged_by",
+        "locator": "Design First, opening paragraph on go mod download"
+      }
+    ],
+    "gap": "The instructions alone do not establish a successful offline build on every supported platform."
+  }
+}

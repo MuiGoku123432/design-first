@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "decision-provision",
+  "kind": "decision",
+  "text": "Provision build dependencies and verification tools before disconnecting.",
+  "refs": ["claim-offline"]
+}

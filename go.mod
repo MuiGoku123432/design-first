@@ -2,7 +2,10 @@ module design-first
 
 go 1.26.0
 
-require modernc.org/sqlite v1.64.0
+require (
+	gonum.org/v1/gonum v0.17.0
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
