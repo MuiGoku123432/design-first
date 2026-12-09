@@ -48,6 +48,7 @@ type policy struct {
 	Author         string `json:"author"`
 	Reviewer       string `json:"reviewer"`
 	AllowedSigners string `json:"allowed_signers"`
+	signers        []byte
 }
 
 func command(input []byte, name string, args ...string) ([]byte, error) {
@@ -284,16 +285,92 @@ func review(baseRef, headRef, policyPath string) (manifest, policy, snapshot, er
 	if err != nil {
 		return approval, trust, records, err
 	}
-	signers, err := os.ReadFile(trust.AllowedSigners)
+	trust.signers, err = os.ReadFile(trust.AllowedSigners)
 	if err != nil {
 		return approval, trust, records, err
 	}
 	policyHash := sha256.New()
 	fmt.Fprintf(policyHash, "%d:", len(data))
 	policyHash.Write(data)
-	policyHash.Write(signers)
+	policyHash.Write(trust.signers)
 	approval = manifest{1, "design-handoff", trust.Project, trust.Package, base, records.digest, fmt.Sprintf("%x", policyHash.Sum(nil))}
 	return approval, trust, records, nil
+}
+
+func verifyApproval(data []byte, trust policy, signature string) error {
+	dir, err := os.MkdirTemp("", "df-verify-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	signers := path.Join(dir, "allowed_signers")
+	if err := os.WriteFile(signers, trust.signers, 0600); err != nil {
+		return err
+	}
+	if _, err := command(data, "ssh-keygen", "-Y", "verify", "-f", signers, "-I", trust.Reviewer, "-n", namespace, "-s", signature); err != nil {
+		return fmt.Errorf("approval verification failed: %w", err)
+	}
+	return nil
+}
+
+func currentBaseline(integratedRef, currentRef, policyPath, signature string) ([]byte, error) {
+	integrated, err := resolve(integratedRef, "commit")
+	if err != nil {
+		return nil, err
+	}
+	current, err := resolve(currentRef, "commit")
+	if err != nil {
+		return nil, err
+	}
+	line, err := git("rev-list", "--parents", "-n", "1", integrated)
+	if err != nil {
+		return nil, err
+	}
+	parents := strings.Fields(string(line))
+	if len(parents) != 3 {
+		return nil, fmt.Errorf("integrated baseline must be a two-parent merge commit")
+	}
+
+	approval, trust, approved, err := review(parents[1], parents[2], policyPath)
+	if err != nil {
+		return nil, err
+	}
+	data, err := encode(approval)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyApproval(data, trust, signature); err != nil {
+		return nil, err
+	}
+	landed, err := readSnapshot(integrated)
+	if err != nil {
+		return nil, err
+	}
+	if landed.digest != approved.digest {
+		return nil, fmt.Errorf("integrated content differs from the approved candidate")
+	}
+	history, err := git("rev-list", "--first-parent", current)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(strings.Fields(string(history)), integrated) {
+		return nil, fmt.Errorf("integrated baseline is absent from the current target's first-parent history")
+	}
+	tip, err := readSnapshot(current)
+	if err != nil {
+		return nil, err
+	}
+	if tip.digest != landed.digest {
+		return nil, fmt.Errorf("current target design has changed since approval")
+	}
+	return exportHandoff(approval, landed)
+}
+
+func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
+	return encode(struct {
+		Approval manifest `json:"approval"`
+		Records  []record `json:"records"`
+	}{approval, records.records})
 }
 
 func run(args []string) ([]byte, error) {
@@ -317,15 +394,14 @@ func run(args []string) ([]byte, error) {
 		if err != nil || args[0] == "review" {
 			return data, err
 		}
-		if _, err := command(data, "ssh-keygen", "-Y", "verify", "-f", trust.AllowedSigners, "-I", trust.Reviewer, "-n", namespace, "-s", args[4]); err != nil {
-			return nil, fmt.Errorf("approval verification failed: %w", err)
+		if err := verifyApproval(data, trust, args[4]); err != nil {
+			return nil, err
 		}
-		return encode(struct {
-			Approval manifest `json:"approval"`
-			Records  []record `json:"records"`
-		}{approval, records.records})
+		return exportHandoff(approval, records)
+	case len(args) == 5 && args[0] == "baseline":
+		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig")
+		return nil, fmt.Errorf("usage: df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig")
 	}
 }
 

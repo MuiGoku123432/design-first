@@ -21,3 +21,12 @@ df handoff main proposal /trusted/design-policy.json candidate.json.sig
 The policy is provisioned by the maintainer outside the candidate checkout. It sets `project`, `package`, `author`, `reviewer`, and `allowed_signers`. The last field is an absolute path to the OpenSSH allowed-signers file. The reviewer compares the candidate and its manifest before signing. Keep the private key outside the agent workspace. Preserve the manifest, signature, reviewed refs, and trusted policy for historical verification. Verification recomputes the manifest, so changes to the target base, governed files or trust settings require a new signature.
 
 `handoff` checks a candidate against the target you supply and exports its records to standard output. It does not publish refs or grant execution permission. Protected integration and authoritative target freshness require deployment separately.
+
+For a baseline after integration, retain the candidate's signature and use a two-parent merge commit with the reviewed target as its first parent:
+
+```sh
+git merge --no-ff proposal
+df baseline MERGE_COMMIT main /trusted/design-policy.json candidate.json.sig
+```
+
+The command checks that the integrated design matches the reviewed candidate, that the merge is in the target's first-parent history, and that the target still contains the approved design. Any change under `.design` requires reapproval for current export. For historical inspection, use the original merge commit as both the integration and target and supply the archived trust files. Pass an up-to-date target from your trusted source when you need a current result.

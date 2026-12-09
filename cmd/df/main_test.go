@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestApprovalFromFreshClone(t *testing.T) {
+	example, err := filepath.Abs("../../examples/offline/.design")
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
 	source := filepath.Join(root, "source")
 	if err := os.Mkdir(source, 0700); err != nil {
@@ -29,14 +34,26 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	mustRun("git", "init", "-b", "main")
 	mustRun("git", "config", "user.name", "Fixture")
 	mustRun("git", "config", "user.email", "fixture@example.invalid")
-	mustRun("git", "commit", "--allow-empty", "-m", "base")
-	mustRun("git", "switch", "-c", "proposal")
 	if err := os.Mkdir(".design", 0700); err != nil {
 		t.Fatal(err)
 	}
-	write(".design/proposal-local.json", []byte(`{"version":1,"id":"proposal-local","kind":"proposal","text":"Work offline"}`))
+	copyRecords := func(names ...string) {
+		t.Helper()
+		for _, name := range names {
+			data, err := os.ReadFile(filepath.Join(example, name+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(filepath.Join(".design", name+".json"), data)
+		}
+	}
+	copyRecords("requirement-offline", "proposal-v1", "review-v1")
 	mustRun("git", "add", ".design")
-	mustRun("git", "commit", "-m", "propose local workflow")
+	mustRun("git", "commit", "-m", "record first review")
+	mustRun("git", "switch", "-c", "proposal")
+	copyRecords("evidence-fixture", "proposal-v2", "review-v2", "decision-offline")
+	mustRun("git", "add", ".design")
+	mustRun("git", "commit", "-m", "record revised proposal and second review")
 	key := filepath.Join(root, "key")
 	mustRun("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
 	pub, err := os.ReadFile(key + ".pub")
@@ -46,7 +63,7 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	signers := filepath.Join(root, "signers")
 	write(signers, append([]byte("reviewer "), pub...))
 	policyPath := filepath.Join(root, "trust.json")
-	policyBytes, err := encode(policy{"fixture", "offline", "author", "reviewer", signers})
+	policyBytes, err := encode(policy{Project: "fixture", Package: "offline", Author: "author", Reviewer: "reviewer", AllowedSigners: signers})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,5 +97,49 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	mustRun("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "advance base")
 	if _, err := run(args); err == nil {
 		t.Fatal("stale approval accepted")
+	}
+
+	t.Chdir(source)
+	mustRun("git", "switch", "main")
+	mustRun("git", "merge", "--no-ff", "-m", "integrate approved design", "proposal")
+	integrated, err := resolve("HEAD", "commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	baselineArgs := []string{"baseline", integrated, "main", policyPath, manifestPath + ".sig"}
+	landed, err := run(baselineArgs)
+	if err != nil || !bytes.Equal(landed, expected) {
+		t.Fatalf("integrated baseline changed the handoff: %v", err)
+	}
+	mustRun("git", "commit", "--allow-empty", "-m", "unrelated target update")
+	if _, err := run(baselineArgs); err != nil {
+		t.Fatalf("unrelated commit invalidated the baseline: %v", err)
+	}
+	write(".design/requirement-offline.json", []byte(`{"version":1,"id":"requirement-offline","kind":"requirement","text":"Changed requirement"}`))
+	mustRun("git", "commit", "-am", "change approved content")
+	if _, err := run(baselineArgs); err == nil || !strings.Contains(err.Error(), "changed since approval") {
+		t.Fatalf("expected stale baseline error, got %v", err)
+	}
+	baselineArgs[2] = integrated
+	if _, err := run(baselineArgs); err != nil {
+		t.Fatalf("historical baseline no longer verifies: %v", err)
+	}
+
+	write(".design/interface-api.json", []byte(`{"version":1,"id":"interface-api","kind":"interface","text":"API version 1","provides":"api-v1"}`))
+	mustRun("git", "add", ".design")
+	mustRun("git", "commit", "-m", "declare initial API")
+	mustRun("git", "switch", "-c", "consumer")
+	write(".design/interface-client.json", []byte(`{"version":1,"id":"interface-client","kind":"interface","text":"Client for version 1","requires":"api-v1","refs":["interface-api"]}`))
+	mustRun("git", "add", ".design")
+	mustRun("git", "commit", "-m", "add API client")
+	if _, err := run([]string{"review", "main", "consumer", policyPath}); err != nil {
+		t.Fatalf("compatible candidate was rejected: %v", err)
+	}
+	mustRun("git", "switch", "main")
+	write(".design/interface-api.json", []byte(`{"version":1,"id":"interface-api","kind":"interface","text":"API version 2","provides":"api-v2"}`))
+	mustRun("git", "commit", "-am", "upgrade API")
+	mustRun("git", "merge-tree", "--write-tree", "main", "consumer")
+	if _, err := run([]string{"review", "main", "consumer", policyPath}); err == nil || !strings.Contains(err.Error(), "incompatible interface") {
+		t.Fatalf("expected clean Git merge to fail interface validation, got %v", err)
 	}
 }
