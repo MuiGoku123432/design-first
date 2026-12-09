@@ -1,0 +1,47 @@
+name: Design approval
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check event
+        env:
+          EVENT: ${{ github.event_name }}
+        run: test "$EVENT" = pull_request
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: MuiGoku123432/design-first
+          ref: 4fdd2e1aba4da2069655cf471f4f2b6f3896d7eb
+          path: framework
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build trusted verifier
+        working-directory: framework
+        run: go build -mod=readonly -o "$RUNNER_TEMP/df" ./cmd/df
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: project
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify signed merge candidate
+        working-directory: project
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          MERGE: ${{ github.sha }}
+        run: |
+          set -eu
+          trust=$(mktemp -d "$RUNNER_TEMP/design-trust.XXXXXX")
+          git cat-file blob "$BASE:.design-review/policy.json" > "$trust/policy.json"
+          git cat-file blob "$BASE:.design-review/allowed_signers" > "$trust/allowed_signers"
+          git cat-file blob "$MERGE:.design-review/approval.sig" > "$trust/approval.sig"
+          "$RUNNER_TEMP/df" check-merge "$BASE" "$HEAD" "$MERGE" "$trust/policy.json" "$trust/approval.sig"

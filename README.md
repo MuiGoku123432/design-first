@@ -79,3 +79,23 @@ df check-merge "$TARGET_SHA" "$PROPOSAL_SHA" "$MERGE_SHA" /trusted/design-policy
 ```
 
 Provide all three commits from the integration host and fetch their history. Use a maintainer-controlled verifier, trust file, and allowed-signers file. The command checks both parents, recomputes the design content from Git, verifies the signature, and returns the checked revisions. A nonzero exit rejects the candidate. The repository administrator controls whether that job is required and whether merging requires an up-to-date target. The framework's own Go checks exercise the CLI on pushes, pull requests, and merge groups.
+
+### Use the GitHub Actions verifier
+
+The reusable workflow at `.github/workflows/design-review.yml` supports ordinary two-parent pull-request merges. In the consuming repository, enroll the assigned author and independent reviewer in `.design-review/policy.json` on the trusted target branch. Set `allowed_signers` to `allowed_signers` and place the reviewer's public allowed-signers entry beside the policy. Protect those files and the caller workflow under the existing maintainer policy.
+
+Sign the candidate against that target, then commit the detached signature at `.design-review/approval.sig` on the proposal branch. This path sits outside the governed `.design` payload. The job reads trust from the base commit, the signature from the proposed merge, and the verifier from a pinned framework commit.
+
+Add this caller to the consuming project's workflows, replacing `FRAMEWORK_COMMIT` with the full commit containing the reusable workflow:
+
+```yaml
+name: Design review
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  approval:
+    uses: MuiGoku123432/design-first/.github/workflows/design-review.yml@FRAMEWORK_COMMIT
+```
+
+After exercising the job with a signed PR and a deliberately stale approval, require its check for up-to-date merges. The local workflow database and the reviewer's private key stay on their respective machines.
