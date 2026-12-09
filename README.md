@@ -1,6 +1,6 @@
 # Design First
 
-Stage 1 is a manual Git-backed review tool. Build with Go 1.26 and use Git 2.38 or later and OpenSSH with SSH signature support. There are no Go module dependencies. Host hooks are planned for Stage 3.
+Design First is a Git-backed design review CLI with local workflow checkpoints. Build with Go 1.26 and use Git 2.38 or later and OpenSSH with SSH signature support. The build uses a pinned pure-Go SQLite driver. Run `go mod download` before taking the build offline. Host hooks are planned for Stage 3.
 
 ```sh
 go build -o /tmp/df ./cmd/df
@@ -48,3 +48,34 @@ commit, records, and directed edges. Edges currently carry the
 The Go index is rebuilt in memory from the selected Git snapshot. Branch
 isolation and reproducible results come from resolving the revision before
 reading any records.
+
+## Resume a local work package
+
+Use a local target branch and proposal branch, or a remote-tracking branch refreshed from your trusted source. The package ID must match the trusted policy. Each command opens the local database, records one transition, and exits.
+
+```sh
+df workflow start offline main proposal
+df workflow submit offline 1 /trusted/design-policy.json
+df workflow feedback offline 2 "Add an offline acceptance test"
+# Revise and commit the proposal, then submit the updated branch.
+df workflow submit offline 3 /trusted/design-policy.json
+df workflow status offline
+df review main proposal /trusted/design-policy.json > candidate.json
+ssh-keygen -Y sign -f /path/to/reviewer-key -n design-first-review-v1 candidate.json
+df workflow finish offline 4 /trusted/design-policy.json candidate.json.sig
+df workflow history offline
+```
+
+Use the version from the last checkpoint when submitting feedback or finishing. Retrying the same command at the same version returns its original receipt. Competing edits to that version produce a conflict. Finishing rechecks the submitted branch revisions, policy, candidate content, and reviewer signature. A completed checkpoint records the review outcome at those revisions. Use `handoff` or `baseline` for fresh verification before export.
+
+Checkpoint history lives beneath `$XDG_STATE_HOME/design-first` (default `~/.local/state/design-first`) and is scoped to the clone's Git common directory. Linked worktrees share checkpoints. Separate clones have independent runs. Each committed row also serves as the ordered transition event, identified by work package and version.
+
+## Verify a CI merge candidate
+
+A consuming project's trusted CI job can verify a two-parent merge with:
+
+```sh
+df check-merge "$TARGET_SHA" "$PROPOSAL_SHA" "$MERGE_SHA" /trusted/design-policy.json candidate.json.sig
+```
+
+Provide all three commits from the integration host and fetch their history. Use a maintainer-controlled verifier, trust file, and allowed-signers file. The command checks both parents, recomputes the design content from Git, verifies the signature, and returns the checked revisions. A nonzero exit rejects the candidate. The repository administrator controls whether that job is required and whether merging requires an up-to-date target. The framework's own Go checks exercise the CLI on pushes, pull requests, and merge groups.

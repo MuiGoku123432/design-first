@@ -313,6 +313,66 @@ func verifyApproval(data []byte, trust policy, signature string) error {
 	return nil
 }
 
+func verifiedMerge(integrated, expectedBase, expectedHead, policyPath, signature string) (manifest, snapshot, error) {
+	line, err := git("rev-list", "--parents", "-n", "1", integrated)
+	if err != nil {
+		return manifest{}, snapshot{}, err
+	}
+	parents := strings.Fields(string(line))
+	if len(parents) != 3 {
+		return manifest{}, snapshot{}, fmt.Errorf("integrated baseline must be a two-parent merge commit")
+	}
+
+	if expectedBase != "" && (parents[1] != expectedBase || parents[2] != expectedHead) {
+		return manifest{}, snapshot{}, fmt.Errorf("candidate parents differ from the expected target and proposal")
+	}
+
+	approval, trust, approved, err := review(parents[1], parents[2], policyPath)
+	if err != nil {
+		return manifest{}, snapshot{}, err
+	}
+	data, err := encode(approval)
+	if err != nil {
+		return manifest{}, snapshot{}, err
+	}
+	if err := verifyApproval(data, trust, signature); err != nil {
+		return manifest{}, snapshot{}, err
+	}
+	landed, err := readSnapshot(integrated)
+	if err != nil {
+		return manifest{}, snapshot{}, err
+	}
+	if landed.digest != approved.digest {
+		return manifest{}, snapshot{}, fmt.Errorf("integrated content differs from the approved candidate")
+	}
+	return approval, landed, nil
+}
+
+// CI supplies the candidate object and both expected parents independently.
+func checkMerge(baseRef, headRef, mergeRef, policyPath, signature string) ([]byte, error) {
+	base, err := resolve(baseRef, "commit")
+	if err != nil {
+		return nil, err
+	}
+	head, err := resolve(headRef, "commit")
+	if err != nil {
+		return nil, err
+	}
+	merge, err := resolve(mergeRef, "commit")
+	if err != nil {
+		return nil, err
+	}
+	approval, _, err := verifiedMerge(merge, base, head, policyPath, signature)
+	if err != nil {
+		return nil, err
+	}
+	return encode(struct {
+		Merge    string   `json:"merge"`
+		Head     string   `json:"head"`
+		Approval manifest `json:"approval"`
+	}{merge, head, approval})
+}
+
 func currentBaseline(integratedRef, currentRef, policyPath, signature string) ([]byte, error) {
 	integrated, err := resolve(integratedRef, "commit")
 	if err != nil {
@@ -322,32 +382,9 @@ func currentBaseline(integratedRef, currentRef, policyPath, signature string) ([
 	if err != nil {
 		return nil, err
 	}
-	line, err := git("rev-list", "--parents", "-n", "1", integrated)
+	approval, landed, err := verifiedMerge(integrated, "", "", policyPath, signature)
 	if err != nil {
 		return nil, err
-	}
-	parents := strings.Fields(string(line))
-	if len(parents) != 3 {
-		return nil, fmt.Errorf("integrated baseline must be a two-parent merge commit")
-	}
-
-	approval, trust, approved, err := review(parents[1], parents[2], policyPath)
-	if err != nil {
-		return nil, err
-	}
-	data, err := encode(approval)
-	if err != nil {
-		return nil, err
-	}
-	if err := verifyApproval(data, trust, signature); err != nil {
-		return nil, err
-	}
-	landed, err := readSnapshot(integrated)
-	if err != nil {
-		return nil, err
-	}
-	if landed.digest != approved.digest {
-		return nil, fmt.Errorf("integrated content differs from the approved candidate")
 	}
 	history, err := git("rev-list", "--first-parent", current)
 	if err != nil {
@@ -375,6 +412,8 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case len(args) > 0 && args[0] == "workflow":
+		return workflow(args[1:])
 	case (len(args) == 4 || len(args) == 5) && args[0] == "graph":
 		return runGraph(args[1:])
 	case len(args) == 2 && args[0] == "validate":
@@ -400,10 +439,12 @@ func run(args []string) ([]byte, error) {
 			return nil, err
 		}
 		return exportHandoff(approval, records)
+	case len(args) == 6 && args[0] == "check-merge":
+		return checkMerge(args[1], args[2], args[3], args[4], args[5])
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 

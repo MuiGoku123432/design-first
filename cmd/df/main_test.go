@@ -104,6 +104,8 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
+	t.Run("durable review", func(t *testing.T) { testDurableReview(t, policyPath, manifestPath+".sig") })
 	clone := filepath.Join(root, "clone")
 	mustRun("git", "clone", "--no-local", "-b", "main", source, clone)
 	t.Chdir(clone)
@@ -119,9 +121,18 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	if !bytes.Equal(got, expected) {
 		t.Fatal("fresh clone export differed")
 	}
+	if _, err := run([]string{"workflow", "start", "offline", "main", "origin/proposal"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run([]string{"workflow", "submit", "offline", "1", policyPath}); err != nil {
+		t.Fatal(err)
+	}
 	mustRun("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "advance base")
 	if _, err := run(args); err == nil {
 		t.Fatal("stale approval accepted")
+	}
+	if _, err := run([]string{"workflow", "finish", "offline", "2", policyPath, manifestPath + ".sig"}); err == nil || !strings.Contains(err.Error(), "stale") {
+		t.Fatalf("expected stale workflow submission, got %v", err)
 	}
 
 	t.Chdir(source)
@@ -130,6 +141,14 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	integrated, err := resolve("HEAD", "commit")
 	if err != nil {
 		t.Fatal(err)
+	}
+	check := []string{"check-merge", integrated + "^1", "proposal", integrated, policyPath, manifestPath + ".sig"}
+	if _, err := run(check); err != nil {
+		t.Fatal(err)
+	}
+	check[1] = "proposal"
+	if _, err := run(check); err == nil {
+		t.Fatal("accepted a candidate for the wrong target")
 	}
 	baselineArgs := []string{"baseline", integrated, "main", policyPath, manifestPath + ".sig"}
 	landed, err := run(baselineArgs)
