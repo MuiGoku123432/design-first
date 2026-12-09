@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "decision-offline",
+  "kind": "decision",
+  "text": "Export the Git-backed design. Acceptance test: byte-compare exports from two fresh clones.",
+  "refs": [
+    "proposal-v2",
+    "review-v2",
+    "requirement-offline",
+    "evidence-fixture"
+  ]
+}

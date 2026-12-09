@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "review-v1",
+  "kind": "review",
+  "text": "Request changes: a live service fails the offline requirement.",
+  "refs": [
+    "proposal-v1"
+  ]
+}

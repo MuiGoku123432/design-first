@@ -1,6 +1,6 @@
 # Design First
 
-**Status:** Proposed, revision 0. This document is the review baseline for the harness itself.
+**Status:** Revision 0 is the review baseline. The maintainer approved the Stage 1 direction with Go for the CLI and host hooks in Stage 3. The [kickoff review](reports/Design%20First%20kickoff%20review.md) records the original options and acceptance criteria.
 
 Design First is a local-first harness for agent-assisted research, engineering design, and iterative human review. It takes a project from an open question through evidence gathering, competing concepts, experiments, and an approved design. It hands a pinned specification to an implementation agent and can reopen the design when implementation exposes new evidence.
 

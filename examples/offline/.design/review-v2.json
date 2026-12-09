@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "review-v2",
+  "kind": "review",
+  "text": "Recommend acceptance after signature verification and a repeatable offline export.",
+  "refs": [
+    "proposal-v2",
+    "evidence-fixture"
+  ]
+}

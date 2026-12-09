@@ -1,0 +1,341 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+const namespace = "design-first-review-v1"
+
+type record struct {
+	Version  int      `json:"version"`
+	ID       string   `json:"id"`
+	Kind     string   `json:"kind"`
+	Text     string   `json:"text"`
+	Refs     []string `json:"refs,omitempty"`
+	Body     string   `json:"body,omitempty"`
+	Provides string   `json:"provides,omitempty"`
+	Requires string   `json:"requires,omitempty"`
+}
+
+type snapshot struct {
+	digest  string
+	records []record
+}
+
+type manifest struct {
+	Version int    `json:"version"`
+	Purpose string `json:"purpose"`
+	Project string `json:"project"`
+	Package string `json:"package"`
+	Base    string `json:"base"`
+	Digest  string `json:"digest"`
+	Policy  string `json:"policy"`
+}
+
+type policy struct {
+	Project        string `json:"project"`
+	Package        string `json:"package"`
+	Author         string `json:"author"`
+	Reviewer       string `json:"reviewer"`
+	AllowedSigners string `json:"allowed_signers"`
+}
+
+func command(input []byte, name string, args ...string) ([]byte, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Stdin = bytes.NewReader(input)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+func git(args ...string) ([]byte, error) {
+	return command(nil, "git", append([]string{"--no-replace-objects"}, args...)...)
+}
+
+func resolve(ref, kind string) (string, error) {
+	out, err := git("rev-parse", "--verify", "--end-of-options", ref+"^{"+kind+"}")
+	return strings.TrimSpace(string(out)), err
+}
+
+func scanJSON(d *json.Decoder) error {
+	token, err := d.Token()
+	if err != nil {
+		return err
+	}
+	switch token {
+	case json.Delim('{'):
+		keys := map[string]bool{}
+		for d.More() {
+			key, err := d.Token()
+			if err != nil {
+				return err
+			}
+			name := key.(string)
+			if keys[name] {
+				return fmt.Errorf("duplicate JSON key %q", name)
+			}
+			keys[name] = true
+			if err := scanJSON(d); err != nil {
+				return err
+			}
+		}
+	case json.Delim('['):
+		for d.More() {
+			if err := scanJSON(d); err != nil {
+				return err
+			}
+		}
+	default:
+		return nil
+	}
+	_, err = d.Token()
+	return err
+}
+
+func decode(data []byte, dst any) error {
+	if !utf8.Valid(data) {
+		return fmt.Errorf("invalid UTF-8")
+	}
+	tokens := json.NewDecoder(bytes.NewReader(data))
+	tokens.UseNumber()
+	if err := scanJSON(tokens); err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dst); err != nil {
+		return err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return fmt.Errorf("expected one JSON value")
+	}
+	return nil
+}
+
+func readSnapshot(tree string) (snapshot, error) {
+	entries, err := git("ls-tree", "-r", "-z", tree, "--", ".design")
+	if err != nil {
+		return snapshot{}, err
+	}
+	var result snapshot
+	files := map[string]bool{}
+	ids := map[string]record{}
+	hash := sha256.New()
+	for _, entry := range strings.Split(strings.TrimSuffix(string(entries), "\x00"), "\x00") {
+		meta, name, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 || fields[0] != "100644" || fields[1] != "blob" || !utf8.ValidString(name) {
+			return result, fmt.Errorf("invalid governed tree entry %q", entry)
+		}
+		data, err := git("cat-file", "blob", fields[2])
+		if err != nil {
+			return result, err
+		}
+		files[name] = true
+		fmt.Fprintf(hash, "%d:%s %s %x\n", len(name), name, fields[0], sha256.Sum256(data))
+		switch {
+		case path.Ext(name) == ".md":
+			if !utf8.Valid(data) {
+				return result, fmt.Errorf("%s: invalid UTF-8", name)
+			}
+		case path.Ext(name) == ".json":
+			var item record
+			if err := decode(data, &item); err != nil {
+				return result, fmt.Errorf("%s: %w", name, err)
+			}
+			if err := validateRecord(name, item); err != nil {
+				return result, err
+			}
+			if _, found := ids[item.ID]; found {
+				return result, fmt.Errorf("duplicate ID %s", item.ID)
+			}
+			ids[item.ID] = item
+			result.records = append(result.records, item)
+		default:
+			return result, fmt.Errorf("unsupported governed file %s", name)
+		}
+	}
+	if len(result.records) == 0 {
+		return result, fmt.Errorf("snapshot has no records")
+	}
+	slices.SortFunc(result.records, func(a, b record) int { return strings.Compare(a.ID, b.ID) })
+	for _, item := range result.records {
+		if item.Body != "" && (!files[item.Body] || path.Ext(item.Body) != ".md") {
+			return result, fmt.Errorf("%s: missing Markdown body", item.ID)
+		}
+		compatible := item.Requires == ""
+		for _, ref := range item.Refs {
+			target, found := ids[ref]
+			if !found {
+				return result, fmt.Errorf("%s: missing reference %s", item.ID, ref)
+			}
+			if item.Requires != "" && target.Provides == item.Requires {
+				compatible = true
+			}
+		}
+		if !compatible {
+			return result, fmt.Errorf("%s: incompatible interface %s", item.ID, item.Requires)
+		}
+	}
+	if err := validateRevisions(result.records, ids); err != nil {
+		return result, err
+	}
+	result.digest = fmt.Sprintf("%x", hash.Sum(nil))
+	return result, nil
+}
+
+func validateRecord(name string, item record) error {
+	if item.Version != 1 || item.Kind == "" || !strings.HasPrefix(item.ID, item.Kind+"-") || item.ID == item.Kind+"-" || strings.TrimSpace(item.Text) == "" {
+		return fmt.Errorf("%s: invalid record header", name)
+	}
+	switch item.Kind {
+	case "requirement", "evidence", "proposal", "review", "decision", "interface":
+		return nil
+	default:
+		return fmt.Errorf("%s: unsupported record kind %s", name, item.Kind)
+	}
+}
+
+func validateRevisions(records []record, ids map[string]record) error {
+	visiting := map[string]bool{}
+	done := map[string]bool{}
+	var visit func(record) error
+	visit = func(item record) error {
+		if visiting[item.ID] {
+			return fmt.Errorf("revision cycle at %s", item.ID)
+		}
+		if done[item.ID] {
+			return nil
+		}
+		visiting[item.ID] = true
+		for _, ref := range item.Refs {
+			if target := ids[ref]; target.Kind == item.Kind && (item.Kind == "proposal" || item.Kind == "decision") {
+				if err := visit(target); err != nil {
+					return err
+				}
+			}
+		}
+		delete(visiting, item.ID)
+		done[item.ID] = true
+		return nil
+	}
+	for _, item := range records {
+		if err := visit(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func encode(item any) ([]byte, error) {
+	data, err := json.MarshalIndent(item, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+func review(baseRef, headRef, policyPath string) (manifest, policy, snapshot, error) {
+	var approval manifest
+	var trust policy
+	var records snapshot
+	data, err := os.ReadFile(policyPath)
+	if err != nil {
+		return approval, trust, records, err
+	}
+	if err := decode(data, &trust); err != nil {
+		return approval, trust, records, err
+	}
+	if trust.Project == "" || trust.Package == "" || trust.Author == "" || trust.Reviewer == "" ||
+		trust.Author == trust.Reviewer || trust.AllowedSigners == "" {
+		return approval, trust, records, fmt.Errorf("trusted policy must assign a distinct reviewer")
+	}
+	base, err := resolve(baseRef, "commit")
+	if err != nil {
+		return approval, trust, records, err
+	}
+	head, err := resolve(headRef, "commit")
+	if err != nil {
+		return approval, trust, records, err
+	}
+	merged, err := git("merge-tree", "--write-tree", base, head)
+	if err != nil {
+		return approval, trust, records, err
+	}
+	tree, err := resolve(strings.TrimSpace(string(merged)), "tree")
+	if err != nil {
+		return approval, trust, records, err
+	}
+	records, err = readSnapshot(tree)
+	if err != nil {
+		return approval, trust, records, err
+	}
+	signers, err := os.ReadFile(trust.AllowedSigners)
+	if err != nil {
+		return approval, trust, records, err
+	}
+	policyHash := sha256.New()
+	fmt.Fprintf(policyHash, "%d:", len(data))
+	policyHash.Write(data)
+	policyHash.Write(signers)
+	approval = manifest{1, "design-handoff", trust.Project, trust.Package, base, records.digest, fmt.Sprintf("%x", policyHash.Sum(nil))}
+	return approval, trust, records, nil
+}
+
+func run(args []string) ([]byte, error) {
+	switch {
+	case len(args) == 2 && args[0] == "validate":
+		tree, err := resolve(args[1], "tree")
+		if err != nil {
+			return nil, err
+		}
+		records, err := readSnapshot(tree)
+		if err != nil {
+			return nil, err
+		}
+		return encode(records.records)
+	case len(args) == 4 && args[0] == "review", len(args) == 5 && args[0] == "handoff":
+		approval, trust, records, err := review(args[1], args[2], args[3])
+		if err != nil {
+			return nil, err
+		}
+		data, err := encode(approval)
+		if err != nil || args[0] == "review" {
+			return data, err
+		}
+		if _, err := command(data, "ssh-keygen", "-Y", "verify", "-f", trust.AllowedSigners, "-I", trust.Reviewer, "-n", namespace, "-s", args[4]); err != nil {
+			return nil, fmt.Errorf("approval verification failed: %w", err)
+		}
+		return encode(struct {
+			Approval manifest `json:"approval"`
+			Records  []record `json:"records"`
+		}{approval, records.records})
+	default:
+		return nil, fmt.Errorf("usage: df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig")
+	}
+}
+
+func main() {
+	out, err := run(os.Args[1:])
+	if err == nil {
+		_, err = os.Stdout.Write(out)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

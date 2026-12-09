@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "requirement-offline",
+  "kind": "requirement",
+  "text": "Verify and export with network disabled.",
+  "refs": []
+}

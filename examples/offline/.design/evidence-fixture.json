@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "evidence-fixture",
+  "kind": "evidence",
+  "text": "Verification procedure: provision Go, Git, and OpenSSH, then disable networking and run the acceptance fixture.",
+  "refs": []
+}

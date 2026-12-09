@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "proposal-v2",
+  "kind": "proposal",
+  "text": "Read the approved design from Git objects and verify a detached signature locally.",
+  "refs": [
+    "proposal-v1",
+    "review-v1",
+    "requirement-offline"
+  ]
+}

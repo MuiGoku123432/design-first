@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "proposal-v1",
+  "kind": "proposal",
+  "text": "Fetch the approved design from a service before each export.",
+  "refs": [
+    "requirement-offline"
+  ]
+}
