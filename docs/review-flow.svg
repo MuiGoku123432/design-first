@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 150" role="img" aria-labelledby="title desc">
+<title id="title">Design First review flow</title><desc id="desc">Git pins the candidate. An independent reviewer signs its manifest. The Go CLI verifies it before exporting a handoff.</desc>
+<rect width="920" height="150" rx="8" fill="#f3f6f9"/>
+<g fill="none" stroke="#476277" stroke-width="2"><path d="M243 76h105m-8-6 8 6-8 6m218-6h105m-8-6 8 6-8 6"/></g>
+<g stroke="#486075" fill="white"><rect x="25" y="38" width="218" height="76" rx="5"/><rect x="348" y="38" width="218" height="76" rx="5"/><rect x="671" y="38" width="224" height="76" rx="5" stroke="#ae561e" fill="#fff3e7"/></g>
+<g font-family="sans-serif" text-anchor="middle" fill="#162b3a" font-size="21" font-weight="bold"><text x="134" y="71">Git candidate</text><text x="457" y="71">Review manifest</text><text x="783" y="71">Handoff</text></g>
+<g font-family="monospace" text-anchor="middle" font-size="14" fill="#334e61"><text x="134" y="95">Target + design records</text><text x="457" y="95">Reviewer signature</text><text x="783" y="95">Verified design</text><text x="295" y="64">pins</text><text x="618" y="64">verifies</text></g>
+</svg>

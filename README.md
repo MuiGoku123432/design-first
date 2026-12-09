@@ -1,5 +1,9 @@
 # Design First
 
+[![Git pins the candidate, the reviewer signs the manifest, and the CLI verifies the handoff](docs/review-flow.svg)](docs/walkthrough.html)
+
+[Interactive walkthrough](docs/walkthrough.html) · Download the HTML and open it in a browser to explore the evidence graph and replay a stale approval.
+
 Design First is a Git-backed design review CLI with local workflow checkpoints. Build with Go 1.26 and use Git 2.38 or later and OpenSSH with SSH signature support. The build uses a pinned pure-Go SQLite driver. Run `go mod download` before taking the build offline. Codex and Claude Code session hooks are available below.
 
 ```sh

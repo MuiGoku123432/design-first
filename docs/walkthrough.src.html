@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-register="blueprint">
+<head><title>Design First · From evidence to handoff</title>
+<link rel="stylesheet" href="kit.css" data-ve-kit>
+<style>
+.options {display:flex;flex-wrap:wrap;gap:var(--s-2);margin:var(--s-3) 0}
+.options button{color:var(--text);background:var(--surface);border:1px solid var(--border-bright);font:inherit;padding:.45em .9em;cursor:pointer}
+.options button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+#result{font-weight:bold} .scenario{min-height:5em}
+</style></head><body><main>
+<header><p class="eyebrow">Design First · Go CLI</p><h1>From evidence to handoff</h1><p class="lead">Trace a decision to its sources, then verify the exact design a reviewer signed.</p></header>
+<figure><ve-flow label="A decision cites a claim. The claim points to supporting and challenging passages.">
+<ve-node id="decision" at="1 1" sub="Prepare tools" key>Decision</ve-node>
+<ve-node id="claim" at="2 1" sub="Build offline">Claim</ve-node>
+<ve-node id="support" at="3 1" sub="Local checks">Source passage</ve-node>
+<ve-node id="challenge" at="2 2" sub="Fetch modules">Source passage</ve-node>
+<ve-edge from="decision" to="claim" label="references"></ve-edge>
+<ve-edge from="claim" to="support" label="cites support"></ve-edge>
+<ve-edge from="claim" to="challenge" label="cites caveat"></ve-edge>
+</ve-flow><figcaption><span class="fig-n"></span>Gonum preserves both citations, even when they point to different passages in the same guide.</figcaption></figure>
+<section><h2>Replay the approval check</h2>
+<figure><div class="frame"><ve-flow label="Git supplies the candidate manifest. The reviewer signs it. The CLI verifies it before handoff.">
+<ve-node id="candidate" at="1 1" sub="Target + files">Git candidate</ve-node>
+<ve-node id="manifest" at="2 1" sub="SSH signature">Review manifest</ve-node>
+<ve-node id="export" at="3 1" sub="Pinned plan">Handoff</ve-node>
+<ve-edge from="candidate" to="manifest" label="pins inputs"></ve-edge>
+<ve-edge from="manifest" to="export" label="verifies"></ve-edge></ve-flow>
+<div class="options" aria-label="Choose a candidate change"><button type="button" aria-pressed="true" data-case="same">As reviewed</button><button type="button" aria-pressed="false" data-case="base">Target advances</button><button type="button" aria-pressed="false" data-case="file">Evidence changes</button></div>
+<p class="scenario" aria-live="polite"><span id="result">Handoff passes.</span> <span id="reason">The verifier reconstructs the same manifest and accepts the independent reviewer’s signature.</span></p></div>
+<figcaption><span class="fig-n"></span>Before integration, changing the target commit or a governed record requires fresh approval.</figcaption></figure>
+</section>
+<section><h2>Resume the review tomorrow</h2>
+<figure><ve-flow label="The CLI checkpoints review progress in SQLite. A session hook reads the saved checkpoint.">
+<ve-node id="cli" at="1 1" sub="Review round">Go CLI</ve-node>
+<ve-node id="db" at="2 1" sub="Checkpoint" shape="db">Local SQLite</ve-node>
+<ve-node id="host" at="3 1" sub="Coding agent">Session start</ve-node>
+<ve-edge from="cli" to="db" label="saves state"></ve-edge>
+<ve-edge from="db" to="host" label="restores"></ve-edge></ve-flow>
+<figcaption><span class="fig-n"></span>The opt-in hook reports the checkpoint and whether the branch has moved. Git holds the shared design history.</figcaption></figure></section>
+<section><h2>Inspect the example yourself</h2><p>In a consuming repository with the committed research example, run these two queries. The first follows citations back to claims. The second exports a bounded packet for independent reviewers.</p>
+<pre><code>df graph HEAD source-build-guide incoming 1
+df context HEAD decision-provision 2 16384</code></pre></section>
+<section class="sources" aria-label="Sources"><p class="ve-label caps">Project sources</p><p><a href="https://github.com/MuiGoku123432/design-first/tree/9556f2b/examples/research/.design">Research example</a> · <a href="https://github.com/MuiGoku123432/design-first/tree/9556f2b/cmd/df">CLI and acceptance tests</a></p></section>
+</main><script>
+const cases={same:["Handoff passes.","The verifier reconstructs the same manifest and accepts the independent reviewer’s signature."],base:["Approval is stale.","The target commit differs from the signed base, even if the proposal files are identical."],file:["Approval is stale.","Editing a governed source or claim changes the candidate digest. The reviewer must sign the updated manifest."]};
+for(const button of document.querySelectorAll("[data-case]"))button.addEventListener("click",()=>{for(const other of document.querySelectorAll("[data-case]"))other.setAttribute("aria-pressed",String(other===button));const [result,reason]=cases[button.dataset.case];document.getElementById("result").textContent=result;document.getElementById("reason").textContent=reason});
+</script></body></html>
