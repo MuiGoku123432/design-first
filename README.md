@@ -55,6 +55,10 @@ reading any records.
 
 The [graph evaluation](evaluations/graph/README.md) gives reproducible retrieval and impact results for competing Git branches, plus timings for Gonum, a simple scan, and Git snapshot loading.
 
+## Use an extension
+
+Run `df extension verify examples/extensions/design.lock` and `df extension provide examples/extensions/design.lock build-guides build` to try the offline source provider. A delivery adapter turns a signed design into tasks and checks, then compares a delivered Git revision with its declared artifacts. The [extension guide](docs/extensions.md) covers authoring packages, verifying a handoff, and upgrading legacy evidence.
+
 ## Find evidence within a subsystem or signed baseline
 
 ```sh
