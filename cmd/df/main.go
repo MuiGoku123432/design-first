@@ -18,16 +18,17 @@ import (
 const namespace = "design-first-review-v1"
 
 type record struct {
-	Version  int             `json:"version"`
-	ID       string          `json:"id"`
-	Kind     string          `json:"kind"`
-	Text     string          `json:"text"`
-	Refs     []string        `json:"refs,omitempty"`
-	Body     string          `json:"body,omitempty"`
-	Provides string          `json:"provides,omitempty"`
-	Requires string          `json:"requires,omitempty"`
-	Source   *researchSource `json:"source,omitempty"`
-	Claim    *researchClaim  `json:"claim,omitempty"`
+	Experiment *experimentResult `json:"experiment,omitempty"`
+	Version    int               `json:"version"`
+	ID         string            `json:"id"`
+	Kind       string            `json:"kind"`
+	Text       string            `json:"text"`
+	Refs       []string          `json:"refs,omitempty"`
+	Body       string            `json:"body,omitempty"`
+	Provides   string            `json:"provides,omitempty"`
+	Requires   string            `json:"requires,omitempty"`
+	Source     *researchSource   `json:"source,omitempty"`
+	Claim      *researchClaim    `json:"claim,omitempty"`
 }
 
 type snapshot struct {
@@ -211,6 +212,9 @@ func validateRecord(name string, item record) error {
 	if item.Kind == "" || !strings.HasPrefix(item.ID, item.Kind+"-") || item.ID == item.Kind+"-" || strings.TrimSpace(item.Text) == "" {
 		return fmt.Errorf("%s: invalid record header", name)
 	}
+	if item.Experiment != nil || item.Kind == "experiment" {
+		return validateExperiment(item)
+	}
 	if item.Version == 2 {
 		return validateResearch(name, item)
 	}
@@ -264,20 +268,41 @@ func encode(item any) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
+func readTrust(policyPath string) (policy, string, error) {
+	var trust policy
+	data, err := os.ReadFile(policyPath)
+	if err != nil {
+		return trust, "", err
+	}
+	if err := decode(data, &trust); err != nil {
+		return trust, "", err
+	}
+	if trust.Project == "" || trust.Package == "" || trust.Author == "" || trust.Reviewer == "" ||
+		trust.Author == trust.Reviewer || trust.AllowedSigners == "" {
+		return trust, "", fmt.Errorf("trusted policy must assign a distinct reviewer")
+	}
+	signerPath := trust.AllowedSigners
+	if !filepath.IsAbs(signerPath) {
+		signerPath = filepath.Join(filepath.Dir(policyPath), signerPath)
+	}
+	trust.signers, err = os.ReadFile(signerPath)
+	if err != nil {
+		return trust, "", err
+	}
+	policyHash := sha256.New()
+	fmt.Fprintf(policyHash, "%d:", len(data))
+	policyHash.Write(data)
+	policyHash.Write(trust.signers)
+	return trust, fmt.Sprintf("%x", policyHash.Sum(nil)), nil
+}
+
 func review(baseRef, headRef, policyPath string) (manifest, policy, snapshot, error) {
 	var approval manifest
 	var trust policy
 	var records snapshot
-	data, err := os.ReadFile(policyPath)
+	trust, hash, err := readTrust(policyPath)
 	if err != nil {
 		return approval, trust, records, err
-	}
-	if err := decode(data, &trust); err != nil {
-		return approval, trust, records, err
-	}
-	if trust.Project == "" || trust.Package == "" || trust.Author == "" || trust.Reviewer == "" ||
-		trust.Author == trust.Reviewer || trust.AllowedSigners == "" {
-		return approval, trust, records, fmt.Errorf("trusted policy must assign a distinct reviewer")
 	}
 	base, err := resolve(baseRef, "commit")
 	if err != nil {
@@ -299,23 +324,15 @@ func review(baseRef, headRef, policyPath string) (manifest, policy, snapshot, er
 	if err != nil {
 		return approval, trust, records, err
 	}
-	signerPath := trust.AllowedSigners
-	if !filepath.IsAbs(signerPath) {
-		signerPath = filepath.Join(filepath.Dir(policyPath), signerPath)
-	}
-	trust.signers, err = os.ReadFile(signerPath)
-	if err != nil {
-		return approval, trust, records, err
-	}
-	policyHash := sha256.New()
-	fmt.Fprintf(policyHash, "%d:", len(data))
-	policyHash.Write(data)
-	policyHash.Write(trust.signers)
-	approval = manifest{1, "design-handoff", trust.Project, trust.Package, base, records.digest, fmt.Sprintf("%x", policyHash.Sum(nil))}
+	approval = manifest{1, "design-handoff", trust.Project, trust.Package, base, records.digest, hash}
 	return approval, trust, records, nil
 }
 
 func verifyApproval(data []byte, trust policy, signature string) error {
+	return verifySignature(data, trust, signature, namespace)
+}
+
+func verifySignature(data []byte, trust policy, signature, purpose string) error {
 	dir, err := os.MkdirTemp("", "df-verify-")
 	if err != nil {
 		return err
@@ -325,7 +342,7 @@ func verifyApproval(data []byte, trust policy, signature string) error {
 	if err := os.WriteFile(signers, trust.signers, 0600); err != nil {
 		return err
 	}
-	if _, err := command(data, "ssh-keygen", "-Y", "verify", "-f", signers, "-I", trust.Reviewer, "-n", namespace, "-s", signature); err != nil {
+	if _, err := command(data, "ssh-keygen", "-Y", "verify", "-f", signers, "-I", trust.Reviewer, "-n", purpose, "-s", signature); err != nil {
 		return fmt.Errorf("approval verification failed: %w", err)
 	}
 	return nil
@@ -432,6 +449,10 @@ func run(args []string) ([]byte, error) {
 	switch {
 	case len(args) == 5 && args[0] == "context":
 		return reviewContext(args[1:])
+	case len(args) == 1 && args[0] == "experiment-worker":
+		return experimentWorker(os.Stdin)
+	case len(args) > 0 && args[0] == "experiment":
+		return runExperiment(args[1:])
 	case len(args) == 1 && args[0] == "doctor":
 		return doctor()
 	case len(args) > 0 && args[0] == "panel":
@@ -470,7 +491,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 
