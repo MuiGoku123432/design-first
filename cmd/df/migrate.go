@@ -92,6 +92,10 @@ func migrateEvidence(ref string) ([]byte, error) {
 	if !changed {
 		return []byte{}, nil
 	}
+	return reviewPatch(dir)
+}
+
+func reviewPatch(dir string) ([]byte, error) {
 	cmd := exec.Command("git", "-c", "core.quotePath=true", "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--no-prefix", "--binary", "--", "a", "b")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_COUNT=0", "GIT_ATTR_NOSYSTEM=1")
@@ -101,7 +105,7 @@ func migrateEvidence(ref string) ([]byte, error) {
 		return out, nil
 	}
 	if err == nil {
-		return nil, fmt.Errorf("migration produced an empty diff")
+		return nil, fmt.Errorf("expected a nonempty patch")
 	}
-	return nil, fmt.Errorf("generating migration patch: %w", err)
+	return nil, fmt.Errorf("generating review patch: %w", err)
 }
