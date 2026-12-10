@@ -400,34 +400,48 @@ func checkMerge(baseRef, headRef, mergeRef, policyPath, signature string) ([]byt
 	}{merge, head, approval})
 }
 
-func currentBaseline(integratedRef, currentRef, policyPath, signature string) ([]byte, error) {
+type approvedBaseline struct {
+	approval manifest
+	snapshot snapshot
+	revision string
+}
+
+func loadApprovedBaseline(integratedRef, currentRef, policyPath, signature string) (approvedBaseline, error) {
 	integrated, err := resolve(integratedRef, "commit")
 	if err != nil {
-		return nil, err
+		return approvedBaseline{}, err
 	}
 	current, err := resolve(currentRef, "commit")
 	if err != nil {
-		return nil, err
+		return approvedBaseline{}, err
 	}
 	approval, landed, err := verifiedMerge(integrated, "", "", policyPath, signature)
 	if err != nil {
-		return nil, err
+		return approvedBaseline{}, err
 	}
 	history, err := git("rev-list", "--first-parent", current)
 	if err != nil {
-		return nil, err
+		return approvedBaseline{}, err
 	}
 	if !slices.Contains(strings.Fields(string(history)), integrated) {
-		return nil, fmt.Errorf("integrated baseline is absent from the current target's first-parent history")
+		return approvedBaseline{}, fmt.Errorf("integrated baseline is absent from the current target's first-parent history")
 	}
 	tip, err := readSnapshot(current)
 	if err != nil {
-		return nil, err
+		return approvedBaseline{}, err
 	}
 	if tip.digest != landed.digest {
-		return nil, fmt.Errorf("current target design has changed since approval")
+		return approvedBaseline{}, fmt.Errorf("current target design has changed since approval")
 	}
-	return exportHandoff(approval, landed)
+	return approvedBaseline{approval, tip, current}, nil
+}
+
+func currentBaseline(integratedRef, currentRef, policyPath, signature string) ([]byte, error) {
+	b, err := loadApprovedBaseline(integratedRef, currentRef, policyPath, signature)
+	if err != nil {
+		return nil, err
+	}
+	return exportHandoff(b.approval, b.snapshot)
 }
 
 func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
@@ -439,6 +453,8 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case len(args) > 0 && args[0] == "retrieve":
+		return runRetrieve(args[1:])
 	case len(args) > 0 && args[0] == "impact":
 		return runImpact(args[1:])
 	case len(args) == 5 && args[0] == "context":
@@ -485,7 +501,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df retrieve <view> ... | df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 
