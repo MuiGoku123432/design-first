@@ -11,6 +11,61 @@ go build -o /tmp/df ./cmd/df
 go test ./...
 ```
 
+## Install and update
+
+On Linux or macOS, install Go 1.26 or newer, Git 2.38 or newer, and OpenSSH with SSH signature support. From a directory where you keep tool checkouts, run:
+
+```sh
+git clone https://github.com/MuiGoku123432/design-first.git
+cd design-first
+sh scripts/install.sh
+"$HOME/.local/bin/design-first" version
+```
+
+The installer builds the checked-out revision, checks that the new executable starts, then replaces the installed binary in one rename. A build failure leaves the previous binary available. Put `$HOME/.local/bin` on your PATH or set `DESIGN_FIRST_BIN_DIR` to another install directory. The installed command is `design-first`. Use that name wherever the developer examples below say `df`. Your system disk-usage command keeps its name.
+
+To update, run these commands in the same tool checkout:
+
+```sh
+git switch main
+git pull --ff-only
+sh scripts/install.sh
+```
+
+For a pinned install or rollback, check out the desired full commit with `git switch --detach COMMIT` and rerun the installer. The version output identifies the built commit and whether the checkout had local changes. Updating the binary leaves consuming repositories and workflow checkpoints in place. For offline builds, provision the Go toolchain and run `go mod download` while connected.
+
+## Ingest an existing Git project
+
+From the consuming project, select a committed revision and preview a patch. With no file arguments the command looks for top-level README, design, vision, and architecture documents and common Go, Rust, Node, and Python manifests. You can instead pass an explicit selection of repository-relative text files, including source code. For example:
+
+```sh
+design-first project ingest HEAD README.md docs/architecture.md > /tmp/project-ingest.patch
+git apply --stat /tmp/project-ingest.patch
+git apply --check --index /tmp/project-ingest.patch
+git apply --index /tmp/project-ingest.patch
+git diff --cached
+git commit -m "Ingest project context"
+design-first validate HEAD
+design-first graph HEAD subsystem-project outgoing 1
+design-first retrieve revision HEAD subsystem-project all architecture
+```
+
+Run `design-first project ingest HEAD` to use the defaults. Only files in that Git revision are eligible. Review the patch before committing because it copies the selected text into the shared design history. Ingest accepts up to 64 regular UTF-8 text files, at most 1 MiB each and 4 MiB total. Binary files, symlinks, directories, missing explicit paths, and files under `.design/` fail the preview.
+
+The generated `subsystem-project` record links to one source per selected path and file version. Each source names the original commit and path, has a short searchable summary, and carries the full file in a linked body. Ingest records where information came from. Decisions, claims, and code dependencies require their own evidence and links.
+
+To refresh, rerun ingest at the new revision with the full desired selection. Identical input produces an empty patch. Changing the selection updates the root’s outgoing links. Previously imported sources stay available for decisions that still cite them. Earlier Git revisions retain their original graph.
+
+### Where memory lives
+
+| Information | Storage and retrieval |
+| --- | --- |
+| Shared design history | Git stores the records and imported bodies. A clean clone can reconstruct the graph for a commit. |
+| Graph traversal | Gonum builds a graph in memory from that revision. `graph` follows incoming or outgoing links, `retrieve` searches reachable IDs and summaries, and `impact` traces downstream records across revisions. The persistent SQLite graph remains an evaluated alternative. |
+| Work in progress | Local SQLite storage keeps workflow checkpoints, panel submissions, and hook receipts. Linked worktrees share local state. Another clone can recover the committed design history and starts with its own local runtime state. |
+
+## Try the sample review
+
 Copy the sample `examples/offline/.design` into a fixture Git repository. Commit the first review on the target branch and the revised proposal and second review on a proposal branch. Each UTF-8 JSON file describes one record with a version, ID, kind, text, and optional reference IDs, linked Markdown body, and interface contract fields. See the sample for the feedback and revision trail.
 
 From the consuming repository:
