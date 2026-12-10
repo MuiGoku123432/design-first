@@ -53,6 +53,8 @@ The Gonum directed multigraph is rebuilt in memory from the selected Git snapsho
 isolation and reproducible results come from resolving the revision before
 reading any records.
 
+The [graph evaluation](evaluations/graph/README.md) gives reproducible retrieval and impact results for competing Git branches, plus timings for Gonum, a simple scan, and Git snapshot loading.
+
 ## See what a design change affects
 
 ```sh
