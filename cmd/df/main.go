@@ -134,47 +134,39 @@ func decode(data []byte, dst any) error {
 }
 
 func readSnapshot(tree string) (snapshot, error) {
-	entries, err := git("ls-tree", "--full-tree", "-r", "-z", tree, "--", ".design")
-	if err != nil {
-		return snapshot{}, err
-	}
 	result := snapshot{paths: make(map[string]string), blobs: make(map[string]string)}
 	ids := map[string]record{}
 	hash := sha256.New()
-	for _, entry := range strings.Split(strings.TrimSuffix(string(entries), "\x00"), "\x00") {
-		meta, name, ok := strings.Cut(entry, "\t")
-		fields := strings.Fields(meta)
-		if !ok || len(fields) != 3 || fields[0] != "100644" || fields[1] != "blob" || !utf8.ValidString(name) {
-			return result, fmt.Errorf("invalid governed tree entry %q", entry)
-		}
-		data, err := git("cat-file", "blob", fields[2])
-		if err != nil {
-			return result, err
-		}
-		result.blobs[name] = fields[2]
-		fmt.Fprintf(hash, "%d:%s %s %x\n", len(name), name, fields[0], sha256.Sum256(data))
+	err := forEachSnapshotBlob(tree, func(blob treeBlob, data []byte) error {
+		name := blob.name
+		result.blobs[name] = blob.oid
+		fmt.Fprintf(hash, "%d:%s %s %x\n", len(name), name, governedFileMode, sha256.Sum256(data))
 		switch {
 		case path.Ext(name) == ".md":
 			if !utf8.Valid(data) {
-				return result, fmt.Errorf("%s: invalid UTF-8", name)
+				return fmt.Errorf("%s: invalid UTF-8", name)
 			}
 		case path.Ext(name) == ".json":
 			var item record
 			if err := decode(data, &item); err != nil {
-				return result, fmt.Errorf("%s: %w", name, err)
+				return fmt.Errorf("%s: %w", name, err)
 			}
 			if err := validateRecord(name, item); err != nil {
-				return result, err
+				return err
 			}
 			if _, found := ids[item.ID]; found {
-				return result, fmt.Errorf("duplicate ID %s", item.ID)
+				return fmt.Errorf("duplicate ID %s", item.ID)
 			}
 			result.paths[item.ID] = name
 			ids[item.ID] = item
 			result.records = append(result.records, item)
 		default:
-			return result, fmt.Errorf("unsupported governed file %s", name)
+			return fmt.Errorf("unsupported governed file %s", name)
 		}
+		return nil
+	})
+	if err != nil {
+		return result, err
 	}
 	if len(result.records) == 0 {
 		return result, fmt.Errorf("snapshot has no records")
