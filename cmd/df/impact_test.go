@@ -29,7 +29,7 @@ func TestImpactAcrossRevisions(t *testing.T) {
 	commit := func(msg string) string {
 		t.Helper()
 		gitOK("add", "-A")
-		gitOK("commit", "-m", msg)
+		gitOK("-c", "user.name=Impact fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", msg)
 		rev, err := resolve("HEAD", "commit")
 		if err != nil {
 			t.Fatal(err)
