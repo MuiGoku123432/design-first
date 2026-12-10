@@ -37,6 +37,19 @@ func queryGraph(ref, root, direction string, limit int) (graphResult, error) {
 	return walkGraph(snapshot, revision, root, direction, limit)
 }
 
+func recordEdges(r record) []graphEdge {
+	var edges []graphEdge
+	for _, ref := range r.Refs {
+		edges = append(edges, graphEdge{From: r.ID, To: ref, Type: "references"})
+	}
+	if r.Claim != nil {
+		for _, c := range r.Claim.Citations {
+			edges = append(edges, graphEdge{From: r.ID, To: c.Source, Type: c.Relation, Locator: c.Locator})
+		}
+	}
+	return edges
+}
+
 func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (graphResult, error) {
 	result := graphResult{Root: root, Revision: revision, Edges: []graphEdge{}}
 	topology := multi.NewDirectedGraph()
@@ -57,13 +70,8 @@ func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (
 		edges = append(edges, edge)
 	}
 	for _, r := range snapshot.records {
-		for _, ref := range r.Refs {
-			add(graphEdge{From: r.ID, To: ref, Type: "references"})
-		}
-		if r.Claim != nil {
-			for _, c := range r.Claim.Citations {
-				add(graphEdge{From: r.ID, To: c.Source, Type: c.Relation, Locator: c.Locator})
-			}
+		for _, edge := range recordEdges(r) {
+			add(edge)
 		}
 	}
 	if _, found := nodes[root]; !found {

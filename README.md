@@ -204,6 +204,29 @@ Put the research question, required evidence, and stopping rule in `criteria`. T
 
 Stop when the criteria are met, further searching yields no new evidence, or the authorized budget is reached. Submit `insufficient_evidence` with the affected record and gap when the available evidence falls short. Source budgets count distinct records in the issued packet. They do not count external requests by a reviewer.
 
+## Run an isolated experiment
+
+The first experiment measures whether a decision reaches a target record within a chosen number of outgoing graph hops. It follows references and citations. Both supporting and challenging citations count as links. A positive result includes the shortest path found. A negative result records that the target was outside the specified reach. The measurement establishes connectivity, not whether a claim is true.
+
+Start in a Git repository with the committed records from `examples/research/.design`. Use the same maintainer-provisioned policy and allowed-signers format as design review. On Linux, generate a plan with the installed `df` binary.
+
+```sh
+df experiment plan HEAD decision-provision source-build-guide 2 /trusted/policy.json > plan.json
+```
+
+The reviewer inspects the exact Git revision, decision, target, hop count, binary digest, graph-input digest, and 10-second worker limit in the plan. To authorize this scope, sign the plan with the assigned reviewer’s key outside the experiment workspace. Copy the detached signature back beside the plan.
+
+```sh
+ssh-keygen -Y sign -f /path/to/reviewer-key -n design-first-experiment-v1 plan.json
+df experiment run plan.json /trusted/policy.json plan.json.sig > result.json
+```
+
+The runner verifies the signature and reconstructs the signed inputs before starting Bubblewrap. A change to the binary or trust policy requires a new signed plan. Replaying a plan uses its original commit even after a branch moves. Keep the plan, signature, policy, and allowed signers to verify the authorization later.
+
+The fixed worker receives up to 1 MiB of record IDs and links on stdin and can traverse up to 32 hops. Its mount namespace includes the running binary, read-only system libraries, and an empty scratch directory. The checkout and home directory are outside that namespace. The worker starts with an empty environment and an isolated network namespace. Execution requires Linux, permitted user namespaces, and `/usr/bin/bwrap` with `--ro-bind-fd` and `--disable-userns` support (tested with 0.12.0). Setup errors and timeouts fail the command before it emits a result.
+
+A successful run writes one version 2 experiment record to stdout, including the signed-plan digest, time, platform, and measurement. For the sample, the path is `decision-provision → claim-offline → source-build-guide`. To retain either outcome in Git, copy the result into `.design` under a unique filename and commit it on the evidence branch. Run `df validate HEAD`, then `df graph HEAD decision-provision incoming 1` to see the experiment linked to the decision. Earlier commits retain their original graph. A signature authorizes the procedure. The normal design review still governs acceptance of the result.
+
 ## Record research evidence
 
 Copy `examples/research/.design` into a sample repository and commit it. The example links a decision to a claim and cites two passages in the same document, one supporting the claim and one qualifying it.
