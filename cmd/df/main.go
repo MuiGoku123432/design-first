@@ -453,6 +453,10 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case len(args) > 0 && args[0] == "extension":
+		return runExtension(args[1:])
+	case len(args) == 3 && args[0] == "migrate" && args[1] == "evidence":
+		return migrateEvidence(args[2])
 	case len(args) > 0 && args[0] == "retrieve":
 		return runRetrieve(args[1:])
 	case len(args) > 0 && args[0] == "impact":
@@ -501,7 +505,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df retrieve <view> ... | df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df extension <action> | df migrate evidence REV | df retrieve <view> ... | df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 

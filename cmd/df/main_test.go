@@ -9,6 +9,7 @@ import (
 )
 
 func TestApprovalFromFreshClone(t *testing.T) {
+	extensionLock := sampleLock(t)
 	example, err := filepath.Abs("../../examples/offline/.design")
 	if err != nil {
 		t.Fatal(err)
@@ -182,6 +183,7 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	if out, err := run(badSignature); err == nil || len(out) != 0 {
 		t.Fatalf("unverified retrieval: %s %v", out, err)
 	}
+	testDeliveryAdapter(t, extensionLock, integrated, policyPath, manifestPath+".sig")
 	landed, err := run(baselineArgs)
 	if err != nil || !bytes.Equal(landed, expected) {
 		t.Fatalf("integrated baseline changed the handoff: %v", err)
@@ -197,6 +199,9 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	}
 	if out, err := run(approvedQuery); err == nil || len(out) != 0 {
 		t.Fatalf("stale approved retrieval: %s %v", out, err)
+	}
+	if out, err := run([]string{"extension", "handoff", extensionLock, "work-plan", integrated, "main", policyPath, manifestPath + ".sig", "decision-offline"}); err == nil || len(out) != 0 {
+		t.Fatal("stale adapter handoff accepted")
 	}
 	baselineArgs[2] = integrated
 	if _, err := run(baselineArgs); err != nil {

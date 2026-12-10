@@ -1,4 +1,4 @@
-module design-first
+module github.com/MuiGoku123432/design-first
 
 go 1.26.0
 

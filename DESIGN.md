@@ -202,6 +202,15 @@ Treat each stage as a new reviewable work package with its own scope and accepta
 | Revision-scoped retrieval | Literal searches follow the selected root and citation policy. The approved view verifies the signed baseline before returning hits. [Retrieval walkthrough](README.md#find-evidence-within-a-subsystem-or-signed-baseline) |
 | Backend comparison, clean rebuild, and branch isolation | Git/Gonum, an outgoing scan, and a persistent SQLite candidate were measured. Git and SQLite returned identical context and impact output across competing branches, including after deleting the projection and rebuilding from a clean clone. Git/Gonum remains the default. [Corpus, thresholds, and results](evaluations/graph/README.md) |
 
+### Stage 5 acceptance
+
+| Exit criterion | Evidence |
+| --- | --- |
+| Versioned SDK and locked packages | The portable JSON contract and Go SDK bind exact versions, package digests, and grants. Incompatible and overprivileged packages fail verification. [Extension guide](docs/extensions.md#author-and-pin-a-package) |
+| Sample provider and execution adapter | A catalog returns candidate source records. A delivery adapter compiles scoped tasks from a signed baseline and checks declared artifacts at a pinned target. [Packages and commands](docs/extensions.md#try-the-sample-packages) |
+| Representative end-to-end evaluations | The research, offline provisioning, and terrain fixtures exercise ingestion, review, signed handoff, and delivery. The terrain receipt reproduces from a fresh clone. [Evaluation commands](docs/extensions.md#reproduce-the-evaluations) |
+| Upgrade and migration | A package update requires a matching lock. A deterministic migration links legacy evidence to versioned sources, preserves prior history, and detects collisions. [Migration walkthrough](docs/extensions.md#upgrade-an-earlier-record-set) |
+
 ## 11. Open decisions
 
 | Decision | Evidence needed | Resolve by |

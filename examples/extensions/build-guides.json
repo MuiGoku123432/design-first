@@ -1,0 +1,18 @@
+{
+  "id": "build-guides",
+  "version": "1.0.0",
+  "harness": "1.0.0",
+  "sdk": "1.0.0",
+  "capability": "research.catalog",
+  "scopes": [
+    "catalog.read"
+  ],
+  "catalog": [
+    {
+      "id": "source-build-guide",
+      "text": "Design First build and verification instructions",
+      "identifier": "https://github.com/MuiGoku123432/design-first/blob/0782713ab780c3da69b41ad397cd5fa19e4daa1a/README.md",
+      "retrieved": "2026-12-09"
+    }
+  ]
+}

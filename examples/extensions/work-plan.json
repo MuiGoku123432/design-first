@@ -1,0 +1,18 @@
+{
+  "id": "work-plan",
+  "version": "1.0.0",
+  "harness": "1.0.0",
+  "sdk": "1.0.0",
+  "capability": "execution.handoff",
+  "scopes": [
+    "handoff.read",
+    "delivery.blob-id"
+  ],
+  "checks": [
+    {
+      "requirement": "requirement-offline",
+      "path": "delivery/offline.txt",
+      "blob": "96131b94d03a2437e600cd25ad6b0678b9da61db"
+    }
+  ]
+}

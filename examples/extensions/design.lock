@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "harness": "1.0.0",
+  "sdk": "1.0.0",
+  "extensions": [
+    {
+      "id": "build-guides",
+      "version": "1.0.0",
+      "sha256": "bec20a8228ce709636624021a60f2329779ecb4e330f46390a2c4fe063d10be5",
+      "grants": [
+        "catalog.read"
+      ]
+    },
+    {
+      "id": "work-plan",
+      "version": "1.0.0",
+      "sha256": "4ed4235dc36a44bc0588abde6ff1f175298f67737db0c221e233e28dd60986e0",
+      "grants": [
+        "handoff.read",
+        "delivery.blob-id"
+      ]
+    }
+  ]
+}
