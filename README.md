@@ -53,6 +53,19 @@ The Gonum directed multigraph is rebuilt in memory from the selected Git snapsho
 isolation and reproducible results come from resolving the revision before
 reading any records.
 
+## See what a design change affects
+
+```sh
+df impact main proposal
+df impact main proposal source-build-guide
+```
+
+The first command compares two Git commits and traces incoming dependencies from every changed record. The optional record ID focuses on one change. Edits to a linked Markdown body, record moves, additions, and removals all count. An existing, unchanged record produces an empty report.
+
+`changes` lists the old and new record paths and Git blob IDs. `base_affected` follows links that existed before the change, and `head_affected` follows links at the new commit. Each affected row names its nearest changed record and the number of hops. Follow `via[0].to` toward the change to reconstruct one shortest path. Parallel citations on that link retain their types and passage locators. Use the report’s commit and path with `git show COMMIT:PATH` to inspect the evidence.
+
+Use version 1 records of kind `subsystem` to declare which decisions or other subsystems a component relies on. For example, a subsystem with `"refs": ["decision-provision"]` appears three hops from a changed `source-build-guide` in the research example, through `claim-offline` and `decision-provision`. Parent subsystems can reference that subsystem in turn. Use the report to select records for human review.
+
 ## Resume a local work package
 
 Use a local target branch and proposal branch, or a remote-tracking branch refreshed from your trusted source. The package ID must match the trusted policy. Each command opens the local database, records one transition, and exits.
