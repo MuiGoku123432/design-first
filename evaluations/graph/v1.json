@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "thresholds": {
+    "precision": 1,
+    "recall": 1,
+    "revision_leaks": 0,
+    "rebuild_mismatches": 0
+  },
+  "revisions": [
+    {
+      "name": "base",
+      "records": [
+        {
+          "version": 2,
+          "id": "source-manual",
+          "kind": "source",
+          "text": "Delivery manual, first edition.",
+          "source": {
+            "identifier": "fixture:source-manual",
+            "retrieved": "2026-12-01"
+          }
+        },
+        {
+          "version": 2,
+          "id": "claim-delivery",
+          "kind": "claim",
+          "text": "Delivery has a provisioning condition.",
+          "claim": {
+            "basis": "reported",
+            "rationale": "Check the named passages.",
+            "citations": [
+              {
+                "source": "source-manual",
+                "relation": "supported_by",
+                "locator": "§1"
+              },
+              {
+                "source": "source-manual",
+                "relation": "challenged_by",
+                "locator": "§2"
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "id": "requirement-replay",
+          "kind": "requirement",
+          "text": "A deployment must be replayable."
+        },
+        {
+          "version": 1,
+          "id": "decision-deploy",
+          "kind": "decision",
+          "text": "Use the documented delivery procedure.",
+          "refs": [
+            "claim-delivery",
+            "requirement-replay"
+          ]
+        },
+        {
+          "version": 1,
+          "id": "subsystem-deploy",
+          "kind": "subsystem",
+          "text": "Deployment subsystem.",
+          "refs": [
+            "decision-deploy"
+          ]
+        },
+        {
+          "version": 1,
+          "id": "subsystem-platform",
+          "kind": "subsystem",
+          "text": "Platform subsystem.",
+          "refs": [
+            "subsystem-deploy"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "offline",
+      "parent": "base",
+      "records": [
+        {
+          "version": 2,
+          "id": "source-manual",
+          "kind": "source",
+          "text": "Offline edition: provision a cache first.",
+          "source": {
+            "identifier": "fixture:source-manual",
+            "retrieved": "2026-12-01"
+          }
+        },
+        {
+          "version": 2,
+          "id": "source-cache",
+          "kind": "source",
+          "text": "Cache provisioning guide.",
+          "source": {
+            "identifier": "fixture:source-cache",
+            "retrieved": "2026-12-01"
+          }
+        },
+        {
+          "version": 2,
+          "id": "claim-cache",
+          "kind": "claim",
+          "text": "A provisioned cache supports offline replay.",
+          "claim": {
+            "basis": "reported",
+            "rationale": "Check the named passages.",
+            "citations": [
+              {
+                "source": "source-cache",
+                "relation": "supported_by",
+                "locator": "§3"
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "id": "decision-deploy",
+          "kind": "decision",
+          "text": "Use the offline cache.",
+          "refs": [
+            "claim-delivery",
+            "claim-cache",
+            "requirement-replay"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hosted",
+      "parent": "base",
+      "records": [
+        {
+          "version": 2,
+          "id": "source-manual",
+          "kind": "source",
+          "text": "Hosted edition: the delivery service owns provisioning.",
+          "source": {
+            "identifier": "fixture:source-manual",
+            "retrieved": "2026-12-01"
+          }
+        },
+        {
+          "version": 2,
+          "id": "source-service",
+          "kind": "source",
+          "text": "Hosted service operations guide.",
+          "source": {
+            "identifier": "fixture:source-service",
+            "retrieved": "2026-12-01"
+          }
+        },
+        {
+          "version": 2,
+          "id": "claim-delivery",
+          "kind": "claim",
+          "text": "Hosted delivery depends on a live service.",
+          "claim": {
+            "basis": "reported",
+            "rationale": "Check the named passages.",
+            "citations": [
+              {
+                "source": "source-service",
+                "relation": "supported_by",
+                "locator": "§4"
+              },
+              {
+                "source": "source-service",
+                "relation": "challenged_by",
+                "locator": "§5"
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "id": "decision-deploy",
+          "kind": "decision",
+          "text": "Use the hosted service.",
+          "refs": [
+            "claim-delivery",
+            "requirement-replay"
+          ]
+        }
+      ]
+    }
+  ],
+  "contexts": [
+    {
+      "name": "contested-source",
+      "revision": "base",
+      "root": "decision-deploy",
+      "depth": 2,
+      "ids": [
+        "decision-deploy",
+        "requirement-replay",
+        "claim-delivery",
+        "source-manual"
+      ],
+      "edges": [
+        {
+          "from": "decision-deploy",
+          "to": "claim-delivery",
+          "type": "references"
+        },
+        {
+          "from": "decision-deploy",
+          "to": "requirement-replay",
+          "type": "references"
+        },
+        {
+          "from": "claim-delivery",
+          "to": "source-manual",
+          "type": "supported_by",
+          "locator": "§1"
+        },
+        {
+          "from": "claim-delivery",
+          "to": "source-manual",
+          "type": "challenged_by",
+          "locator": "§2"
+        }
+      ]
+    },
+    {
+      "name": "offline-evidence",
+      "revision": "offline",
+      "root": "decision-deploy",
+      "depth": 2,
+      "ids": [
+        "decision-deploy",
+        "requirement-replay",
+        "claim-delivery",
+        "claim-cache",
+        "source-manual",
+        "source-cache"
+      ],
+      "edges": [
+        {
+          "from": "decision-deploy",
+          "to": "claim-delivery",
+          "type": "references"
+        },
+        {
+          "from": "decision-deploy",
+          "to": "claim-cache",
+          "type": "references"
+        },
+        {
+          "from": "decision-deploy",
+          "to": "requirement-replay",
+          "type": "references"
+        },
+        {
+          "from": "claim-delivery",
+          "to": "source-manual",
+          "type": "supported_by",
+          "locator": "§1"
+        },
+        {
+          "from": "claim-delivery",
+          "to": "source-manual",
+          "type": "challenged_by",
+          "locator": "§2"
+        },
+        {
+          "from": "claim-cache",
+          "to": "source-cache",
+          "type": "supported_by",
+          "locator": "§3"
+        }
+      ]
+    },
+    {
+      "name": "hosted-evidence",
+      "revision": "hosted",
+      "root": "decision-deploy",
+      "depth": 2,
+      "ids": [
+        "decision-deploy",
+        "requirement-replay",
+        "claim-delivery",
+        "source-service"
+      ],
+      "edges": [
+        {
+          "from": "decision-deploy",
+          "to": "claim-delivery",
+          "type": "references"
+        },
+        {
+          "from": "decision-deploy",
+          "to": "requirement-replay",
+          "type": "references"
+        },
+        {
+          "from": "claim-delivery",
+          "to": "source-service",
+          "type": "supported_by",
+          "locator": "§4"
+        },
+        {
+          "from": "claim-delivery",
+          "to": "source-service",
+          "type": "challenged_by",
+          "locator": "§5"
+        }
+      ]
+    },
+    {
+      "name": "nested-depth-boundary",
+      "revision": "offline",
+      "root": "subsystem-platform",
+      "depth": 2,
+      "ids": [
+        "subsystem-platform",
+        "subsystem-deploy",
+        "decision-deploy"
+      ],
+      "edges": [
+        {
+          "from": "subsystem-platform",
+          "to": "subsystem-deploy",
+          "type": "references"
+        },
+        {
+          "from": "subsystem-deploy",
+          "to": "decision-deploy",
+          "type": "references"
+        }
+      ]
+    },
+    {
+      "name": "zero-hop",
+      "revision": "hosted",
+      "root": "decision-deploy",
+      "depth": 0,
+      "ids": [
+        "decision-deploy"
+      ],
+      "edges": []
+    },
+    {
+      "name": "superseded-source-is-disconnected",
+      "revision": "hosted",
+      "root": "source-manual",
+      "depth": 5,
+      "ids": [
+        "source-manual"
+      ],
+      "edges": []
+    }
+  ],
+  "impacts": [
+    {
+      "name": "new-source",
+      "base": "base",
+      "head": "offline",
+      "focus": "source-cache",
+      "status": "added",
+      "before": [],
+      "after": [
+        "claim-cache",
+        "decision-deploy",
+        "subsystem-deploy",
+        "subsystem-platform"
+      ]
+    },
+    {
+      "name": "removed-source",
+      "base": "offline",
+      "head": "hosted",
+      "focus": "source-cache",
+      "status": "removed",
+      "before": [
+        "claim-cache",
+        "decision-deploy",
+        "subsystem-deploy",
+        "subsystem-platform"
+      ],
+      "after": []
+    },
+    {
+      "name": "disconnected-source",
+      "base": "offline",
+      "head": "hosted",
+      "focus": "source-manual",
+      "status": "modified",
+      "before": [
+        "claim-delivery",
+        "decision-deploy",
+        "subsystem-deploy",
+        "subsystem-platform"
+      ],
+      "after": []
+    },
+    {
+      "name": "stable-requirement",
+      "base": "offline",
+      "head": "hosted",
+      "focus": "requirement-replay",
+      "status": "unchanged",
+      "before": [],
+      "after": []
+    }
+  ]
+}
