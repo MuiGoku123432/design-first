@@ -55,6 +55,18 @@ reading any records.
 
 The [graph evaluation](evaluations/graph/README.md) gives reproducible retrieval and impact results for competing Git branches, plus timings for Gonum, a simple scan, and Git snapshot loading.
 
+## Find evidence within a subsystem or signed baseline
+
+```sh
+df retrieve revision proposal subsystem-deploy all "cache"
+df retrieve revision HEAD decision-provision omit-challenges "offline"
+df retrieve approved "$MERGE_SHA" main /trusted/policy.json candidate.json.sig decision-provision all "offline"
+```
+
+Run the command inside the project’s Git repository. The root can be a subsystem, decision, or other record. Retrieval follows outgoing links from that root, then finds case-insensitive literal matches in record IDs and summaries. A hit includes its exact commit and path, blob ID, summary, optional Markdown locator, and outgoing typed links. Results are ordered by record ID.
+
+Use `all` to include supporting and challenging citations. With `omit-challenges`, the traversal skips challenging links before finding candidates. A source also reachable through a supporting link remains visible. The approved form uses the same signed merge, trusted reviewer, and target-freshness checks as `df baseline`. For historical review, pass the original merge commit as both merge and target.
+
 ## See what a design change affects
 
 ```sh

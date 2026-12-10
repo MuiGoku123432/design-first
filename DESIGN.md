@@ -191,7 +191,16 @@ Use schema and state-machine tests, adapter contract fixtures, temporary multi-b
 | 5. Extensibility and execution | Stabilize the SDK and extension packaging, add a sample provider and execution adapter, and run end-to-end evaluations on representative projects. Demonstrate upgrade and migration from an earlier record set. |
 | 6. Optional team tooling | Add shared coordination, Studio, or private deployment when measured workflows justify them. Preserve the Git-only workflow and test access controls across team boundaries. |
 
-Treat each stage as a new reviewable work package with its own scope and acceptance checks. The first slice should prove that a second engineer can reconstruct and review the design from Git. Build convenience features after that path works.
+Treat each stage as a new reviewable work package with its own scope and acceptance checks. Push the stage changes together and merge once its acceptance checks pass. The first slice should prove that a second engineer can reconstruct and review the design from Git. Build convenience features after that path works.
+
+### Stage 4 acceptance
+
+| Exit criterion | Evidence |
+| --- | --- |
+| Isolated experiments and traceable results | A separately signed plan pins the input commit, method, executable, and limits. The offline Linux worker records a reachable path or a negative result as a versioned record. [Experiment walkthrough](README.md#run-an-isolated-experiment) |
+| Recursive subsystem impact | A source-body change reaches its claim, decision, and nested subsystems. Each revision keeps its own witness paths. [Impact walkthrough](README.md#see-what-a-design-change-affects) |
+| Revision-scoped retrieval | Literal searches follow the selected root and citation policy. The approved view verifies the signed baseline before returning hits. [Retrieval walkthrough](README.md#find-evidence-within-a-subsystem-or-signed-baseline) |
+| Backend comparison, clean rebuild, and branch isolation | Git/Gonum, an outgoing scan, and a persistent SQLite candidate were measured. Git and SQLite returned identical context and impact output across competing branches, including after deleting the projection and rebuilding from a clean clone. Git/Gonum remains the default. [Corpus, thresholds, and results](evaluations/graph/README.md) |
 
 ## 11. Open decisions
 

@@ -168,6 +168,20 @@ func TestApprovalFromFreshClone(t *testing.T) {
 		t.Fatal("accepted a candidate for the wrong target")
 	}
 	baselineArgs := []string{"baseline", integrated, "main", policyPath, manifestPath + ".sig"}
+	approvedQuery := []string{"retrieve", "approved", integrated, "main", policyPath, manifestPath + ".sig", "decision-offline", "all", "requirement-offline"}
+	found, err := run(approvedQuery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits retrievalResult
+	if err := decode(found, &hits); err != nil || hits.Project != "fixture" || hits.Visibility != "approved" || hits.Revision != integrated || len(hits.Hits) != 1 || hits.Hits[0].ID != "requirement-offline" {
+		t.Fatalf("approved search: %s %v", found, err)
+	}
+	badSignature := append([]string(nil), approvedQuery...)
+	badSignature[5] = manifestPath + ".missing"
+	if out, err := run(badSignature); err == nil || len(out) != 0 {
+		t.Fatalf("unverified retrieval: %s %v", out, err)
+	}
 	landed, err := run(baselineArgs)
 	if err != nil || !bytes.Equal(landed, expected) {
 		t.Fatalf("integrated baseline changed the handoff: %v", err)
@@ -180,6 +194,9 @@ func TestApprovalFromFreshClone(t *testing.T) {
 	mustRun("git", "commit", "-am", "change approved content")
 	if _, err := run(baselineArgs); err == nil || !strings.Contains(err.Error(), "changed since approval") {
 		t.Fatalf("expected stale baseline error, got %v", err)
+	}
+	if out, err := run(approvedQuery); err == nil || len(out) != 0 {
+		t.Fatalf("stale approved retrieval: %s %v", out, err)
 	}
 	baselineArgs[2] = integrated
 	if _, err := run(baselineArgs); err != nil {

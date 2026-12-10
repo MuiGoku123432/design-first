@@ -51,6 +51,10 @@ func recordEdges(r record) []graphEdge {
 }
 
 func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (graphResult, error) {
+	return traverseGraph(snapshot, revision, root, direction, limit, true)
+}
+
+func traverseGraph(snapshot snapshot, revision, root, direction string, limit int, includeChallenges bool) (graphResult, error) {
 	result := graphResult{Root: root, Revision: revision, Edges: []graphEdge{}}
 	topology := multi.NewDirectedGraph()
 	nodes := make(map[string]multi.Node, len(snapshot.records))
@@ -71,6 +75,9 @@ func walkGraph(snapshot snapshot, revision, root, direction string, limit int) (
 	}
 	for _, r := range snapshot.records {
 		for _, edge := range recordEdges(r) {
+			if !includeChallenges && edge.Type == "challenged_by" {
+				continue
+			}
 			add(edge)
 		}
 	}
