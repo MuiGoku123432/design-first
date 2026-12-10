@@ -35,6 +35,7 @@ type snapshot struct {
 	digest  string
 	records []record
 	paths   map[string]string
+	blobs   map[string]string
 }
 
 type manifest struct {
@@ -137,8 +138,7 @@ func readSnapshot(tree string) (snapshot, error) {
 	if err != nil {
 		return snapshot{}, err
 	}
-	result := snapshot{paths: make(map[string]string)}
-	files := map[string]bool{}
+	result := snapshot{paths: make(map[string]string), blobs: make(map[string]string)}
 	ids := map[string]record{}
 	hash := sha256.New()
 	for _, entry := range strings.Split(strings.TrimSuffix(string(entries), "\x00"), "\x00") {
@@ -151,7 +151,7 @@ func readSnapshot(tree string) (snapshot, error) {
 		if err != nil {
 			return result, err
 		}
-		files[name] = true
+		result.blobs[name] = fields[2]
 		fmt.Fprintf(hash, "%d:%s %s %x\n", len(name), name, fields[0], sha256.Sum256(data))
 		switch {
 		case path.Ext(name) == ".md":
@@ -181,7 +181,7 @@ func readSnapshot(tree string) (snapshot, error) {
 	}
 	slices.SortFunc(result.records, func(a, b record) int { return strings.Compare(a.ID, b.ID) })
 	for _, item := range result.records {
-		if item.Body != "" && (!files[item.Body] || path.Ext(item.Body) != ".md") {
+		if item.Body != "" && (result.blobs[item.Body] == "" || path.Ext(item.Body) != ".md") {
 			return result, fmt.Errorf("%s: missing Markdown body", item.ID)
 		}
 		if err := validateCitations(item, ids); err != nil {
@@ -222,7 +222,7 @@ func validateRecord(name string, item record) error {
 		return fmt.Errorf("%s: unsupported record version or research fields", name)
 	}
 	switch item.Kind {
-	case "requirement", "evidence", "proposal", "review", "decision", "interface":
+	case "requirement", "evidence", "proposal", "review", "decision", "interface", "subsystem":
 		return nil
 	default:
 		return fmt.Errorf("%s: unsupported record kind %s", name, item.Kind)
@@ -447,6 +447,8 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case len(args) > 0 && args[0] == "impact":
+		return runImpact(args[1:])
 	case len(args) == 5 && args[0] == "context":
 		return reviewContext(args[1:])
 	case len(args) == 1 && args[0] == "experiment-worker":
@@ -491,7 +493,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 
