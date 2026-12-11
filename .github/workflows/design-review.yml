@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: MuiGoku123432/design-first
-          ref: 379fff38b71c4e94d4f759ebbd743cc30cfef5ef
+          ref: 06b46b40b99f0a490492f00f1a00b08e39394ee9
           path: framework
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6

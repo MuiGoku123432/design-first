@@ -52,6 +52,8 @@ In the relevant phase, set each `research[].findings` to the IDs of the claims t
 
 ## Implement and verify each phase
 
+Update the installed CLI and any consumer workflow pin to a framework revision containing roadmap support before reviewing these records.
+
 Use the normal [signed review and merge flow](../README.md#try-the-sample-review), with the trusted policy’s `package` set to the exact `ROADMAP_ID/PHASE_ID`. After integration, export the work order:
 
 ```sh
