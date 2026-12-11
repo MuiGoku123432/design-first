@@ -64,6 +64,10 @@ To refresh, rerun ingest at the new revision with the full desired selection. Id
 | Graph traversal | Gonum builds a graph in memory from that revision. `graph` follows incoming or outgoing links, `retrieve` searches reachable IDs and summaries, and `impact` traces downstream records across revisions. The persistent SQLite graph remains an evaluated alternative. |
 | Work in progress | Local SQLite storage keeps workflow checkpoints, panel submissions, and hook receipts. Linked worktrees share local state. Another clone can recover the committed design history and starts with its own local runtime state. |
 
+## Plan and deliver in phases
+
+Start with a committed vision. A planning agent proposes a roadmap with source quotations, phase dependencies, research questions, deliverables, and acceptance checks. Each phase can run its own research panel. A signed implementation handoff requires cited findings, a phase decision, and delivery evidence from prerequisite phases. [Vision-to-roadmap walkthrough](docs/roadmaps.md)
+
 ## Try the sample review
 
 Copy the sample `examples/offline/.design` into a fixture Git repository. Commit the first review on the target branch and the revised proposal and second review on a proposal branch. Each UTF-8 JSON file describes one record with a version, ID, kind, text, and optional reference IDs, linked Markdown body, and interface contract fields. See the sample for the feedback and revision trail.

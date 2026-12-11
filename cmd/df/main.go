@@ -18,6 +18,7 @@ import (
 const namespace = "design-first-review-v1"
 
 type record struct {
+	Roadmap    *roadmap          `json:"roadmap,omitempty"`
 	Experiment *experimentResult `json:"experiment,omitempty"`
 	Version    int               `json:"version"`
 	ID         string            `json:"id"`
@@ -176,6 +177,11 @@ func readSnapshot(tree string) (snapshot, error) {
 		if item.Body != "" && (result.blobs[item.Body] == "" || path.Ext(item.Body) != ".md") {
 			return result, fmt.Errorf("%s: missing Markdown body", item.ID)
 		}
+		if item.Roadmap != nil {
+			if err := checkRoadmap(item, result, ids); err != nil {
+				return result, fmt.Errorf("%s: %w", item.ID, err)
+			}
+		}
 		if err := validateCitations(item, ids); err != nil {
 			return result, err
 		}
@@ -203,6 +209,12 @@ func readSnapshot(tree string) (snapshot, error) {
 func validateRecord(name string, item record) error {
 	if item.Kind == "" || !strings.HasPrefix(item.ID, item.Kind+"-") || item.ID == item.Kind+"-" || strings.TrimSpace(item.Text) == "" {
 		return fmt.Errorf("%s: invalid record header", name)
+	}
+	if item.Roadmap != nil || item.Kind == "roadmap" {
+		if item.Kind != "roadmap" || item.Version != 2 || item.Roadmap == nil || item.Claim != nil || item.Source != nil || item.Experiment != nil {
+			return fmt.Errorf("%s: invalid roadmap header", name)
+		}
+		return nil
 	}
 	if item.Experiment != nil || item.Kind == "experiment" {
 		return validateExperiment(item)
@@ -453,6 +465,8 @@ func exportHandoff(approval manifest, records snapshot) ([]byte, error) {
 
 func run(args []string) ([]byte, error) {
 	switch {
+	case len(args) > 0 && args[0] == "roadmap":
+		return roadmapCommand(args[1:], os.Stdin)
 	case len(args) == 1 && args[0] == "version":
 		return buildVersion()
 	case len(args) >= 3 && args[0] == "project" && args[1] == "ingest":
@@ -509,7 +523,7 @@ func run(args []string) ([]byte, error) {
 	case len(args) == 5 && args[0] == "baseline":
 		return currentBaseline(args[1], args[2], args[3], args[4])
 	default:
-		return nil, fmt.Errorf("usage: df version | df project ingest REV [FILE ...] | df extension <action> | df migrate evidence REV | df retrieve <view> ... | df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
+		return nil, fmt.Errorf("usage: df roadmap <action> | df version | df project ingest REV [FILE ...] | df extension <action> | df migrate evidence REV | df retrieve <view> ... | df impact BASE HEAD [RECORD] | df experiment <action> | df doctor | df panel <action> | df context REV ID DEPTH MAX_BYTES | df hook <event> | df check-merge BASE HEAD MERGE TRUST.json APPROVAL.sig | df workflow <action> | df validate REV | df review BASE HEAD TRUST.json | df handoff BASE HEAD TRUST.json APPROVAL.sig | df baseline INTEGRATED CURRENT TRUST.json APPROVAL.sig | df graph REV ID incoming|outgoing [DEPTH]")
 	}
 }
 
